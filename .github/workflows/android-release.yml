@@ -36,11 +36,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
-
+      # Le runner GitHub fournit déjà le SDK Android (ANDROID_HOME) ;
+      # setup-android@v3 casse sur le paquet "tools" disparu, on s'en passe.
       - name: Installer la plateforme Android 35
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Décoder le keystore (runner uniquement)
         env:
