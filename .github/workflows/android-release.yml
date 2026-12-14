@@ -64,21 +64,21 @@ jobs:
         run: |
           VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          cp app/build/outputs/apk/release/app-release.apk "JoynixScribe-$VERSION.apk"
-          ls -lh "JoynixScribe-$VERSION.apk"
+          mkdir -p dist && cp app/build/outputs/apk/release/app-release.apk "dist/JoynixScribe-$VERSION.apk"
+          ls -lh "dist/JoynixScribe-$VERSION.apk"
 
       - name: Vérifier la signature
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
-          "$APKSIGNER" verify --print-certs "JoynixScribe-$VERSION.apk"
+          "$APKSIGNER" verify --print-certs "dist/JoynixScribe-$VERSION.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: JoynixScribe-Android
-          path: JoynixScribe-*.apk
+          path: dist/JoynixScribe-*.apk
 
       - name: Attacher l'APK à la release du tag
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "JoynixScribe-$VERSION.apk" --clobber
+        run: gh release upload "$GITHUB_REF_NAME" "dist/JoynixScribe-$VERSION.apk" --clobber
