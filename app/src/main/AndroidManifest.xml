@@ -56,5 +56,21 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <!-- Clavier de dictée : écrit directement dans le champ actif
+             (commitText), voie la plus instantanée. Optionnel : l'app
+             fonctionne aussi via l'accessibilité sans changer de clavier. -->
+        <service
+            android:name=".service.JoynixKeyboardService"
+            android:exported="true"
+            android:label="@string/ime_label"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
     </application>
 </manifest>

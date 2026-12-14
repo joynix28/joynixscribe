@@ -22,10 +22,13 @@ enum class Provider(
         defaultModel = "gemini-3.5-flash-lite",
         models = listOf(
             "gemini-3.5-flash-lite",
-            "gemini-3.5-flash",
+            // Modèle fichier dédié transcription (generateContent).
+            "gemini-transcribe-1",
             "gemini-3.8-flash",
+            "gemini-3.5-flash",
             "gemini-2.5-flash-lite",
-            "gemini-2.5-flash",
+            // gemini-2.5-flash retiré : déprécié, routé vers 3.5-flash-lite
+            // depuis le 2026-12-01 (migration dans SettingsStore).
         ),
     ),
     GROQ(
@@ -69,9 +72,22 @@ enum class Provider(
     }
 }
 
+/**
+ * Voie d'écriture dans le champ actif. Les noms AUTO / SET_TEXT / PASTE sont
+ * ceux déjà stockés dans les réglages des versions précédentes : ne pas les
+ * renommer, sinon les préférences existantes retombent sur AUTO.
+ */
 enum class InsertMode(val label: String) {
+    /** Clavier JoynixScribe si actif, sinon accessibilité, presse-papiers en dernier recours. */
     AUTO("Automatique"),
-    SET_TEXT("Remplacement de champ"),
+
+    /** Uniquement le clavier IME JoynixScribe (commitText, le plus instantané). */
+    KEYBOARD("Clavier JoynixScribe"),
+
+    /** Accessibilité, écriture directe dans le champ focalisé. */
+    SET_TEXT("Champ focalisé"),
+
+    /** Accessibilité, collage via le presse-papiers. */
     PASTE("Collage"),
 }
 
@@ -243,6 +259,12 @@ data class AppSettings(
     val appAwarePrompts: Boolean = true,
     /** Transcrit au fil de la parole au lieu d'attendre la fin. */
     val streamingMode: Boolean = false,
+    /**
+     * Streaming Gemini Live (WebSocket, gemini-transcribe-live-1) quand le
+     * mode streaming est actif et que Gemini est le fournisseur principal.
+     * Repli automatique sur le streaming par segments / fichier si Live échoue.
+     */
+    val geminiLiveEnabled: Boolean = true,
     /** 0 = pas de plafond. Sinon, une clé est ignorée après N requêtes dans la journée. */
     val dailyKeyRequestLimit: Int = 0,
     val onboardingDone: Boolean = false,

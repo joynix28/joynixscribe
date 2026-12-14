@@ -3,6 +3,7 @@
 //! Points importants :
 //! - on utilise la configuration **par défaut** du périphérique (pas de 16 kHz
 //!   imposé : beaucoup de pilotes Windows refusent cette fréquence) ;
+//! - Linux : cpal passe par ALSA (PipeWire est vu via pipewire-alsa) ;
 //! - on gère les formats f32 / i16 / u16 (le format par défaut de WASAPI est
 //!   souvent f32 mais pas toujours) ;
 //! - le flux cpal n'est pas `Send` sous Windows : il est créé et détruit dans
@@ -120,7 +121,7 @@ impl Capture {
             Err(_) => {
                 self.stop.store(true, Ordering::SeqCst);
                 let _ = handle.join();
-                Err("Le micro n'a pas répondu (délai dépassé). Vérifie l'autorisation Windows.".into())
+                Err("Le micro n'a pas répondu (délai dépassé). Vérifie l'autorisation micro dans les paramètres du système.".into())
             }
         }
     }
@@ -143,28 +144,35 @@ impl Capture {
         self.running.store(false, Ordering::SeqCst);
     }
 
-    /// Renvoie l'audio non encore transcrit (mode streaming), en gardant un
-    /// petit recouvrement pour ne pas couper les mots à cheval sur deux blocs.
-    pub fn snapshot(&self, overlap_secs: f32) -> (Vec<f32>, f32) {
+    /// Renvoie l'audio non encore transcrit (mode streaming) SANS le marquer
+    /// comme transcrit : l'appelant appelle `commit(end)` après une
+    /// transcription réussie. `overlap_secs` est la retenue en fin de
+    /// segment (un mot peut être en cours d'articulation).
+    pub fn snapshot(&self, overlap_secs: f32) -> (Vec<f32>, f32, usize) {
         let rate = self.rate.load(Ordering::Relaxed).max(1) as usize;
         let overlap = (rate as f32 * overlap_secs.clamp(0.0, 2.0)) as usize;
         let samples = match self.samples.lock() {
             Ok(s) => s,
-            Err(_) => return (Vec::new(), 0.0),
+            Err(_) => return (Vec::new(), 0.0, 0),
         };
-        let mut committed = match self.committed.lock() {
-            Ok(c) => c,
-            Err(_) => return (Vec::new(), 0.0),
-        };
-        let start = (*committed).min(samples.len());
+        let committed = self.committed();
+        let start = committed.min(samples.len());
         let end = samples.len().saturating_sub(overlap);
         if end <= start {
-            return (Vec::new(), 0.0);
+            return (Vec::new(), 0.0, committed);
         }
         let chunk = samples[start..end].to_vec();
-        *committed = end;
         let level = rms(&chunk);
-        (chunk, level)
+        (chunk, level, end)
+    }
+
+    /// Marque l'audio jusqu'à `up_to` comme transcrit.
+    pub fn commit(&self, up_to: usize) {
+        if let Ok(mut c) = self.committed.lock() {
+            if up_to > *c {
+                *c = up_to;
+            }
+        }
     }
 }
 
@@ -265,7 +273,7 @@ fn build_stream(
         other => {
             return Err(format!(
                 "Format audio non pris en charge par l'application ({other:?}). \
-                 Choisis un autre micro dans les paramètres Windows."
+                 Choisis un autre micro dans les paramètres audio du système."
             ))
         }
     }

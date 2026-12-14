@@ -260,7 +260,7 @@ private fun WelcomeStep() {
     )
     Spacer(Modifier.height(14.dp))
     Text(
-        "Une bulle flottante, un tap pour parler, un tap pour arrêter. Le texte s'insère dans le champ actif de n'importe quelle app, sans changer de clavier.",
+        "Une bulle flottante, un tap pour parler, un tap pour arrêter. Le texte s'écrit dans le champ actif, via l'accessibilité ou le clavier de dictée JoynixScribe (optionnel, le plus direct).",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -349,7 +349,7 @@ private fun PermissionStep(
     )
     Spacer(Modifier.height(10.dp))
     Text(
-        "Le micro et les fenêtres flottantes sont indispensables. L'accessibilité permet d'écrire dans les autres apps.",
+        "Le micro et les fenêtres flottantes sont indispensables. L'accessibilité ou le clavier JoynixScribe permet d'écrire dans les autres apps.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

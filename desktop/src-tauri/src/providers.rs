@@ -22,6 +22,10 @@ pub struct Settings {
     pub auto_type: bool,
     pub theme: String,
     pub always_on_top: bool,
+    /// Bulle flottante (fenêtre "bubble") visible. Champ ajouté en 3.0.0 :
+    /// `#[serde(default)]` + valeur par défaut ci-dessous = les réglages
+    /// 2.x existants se relisent sans perte (clés API comprises).
+    pub bubble_enabled: bool,
     pub autostart: bool,
     pub close_to_tray: bool,
     pub hotkey: String,
@@ -30,12 +34,41 @@ pub struct Settings {
     pub usage_day: String,
 }
 
+/// Modèle Gemini par défaut (doc AI Studio vérifiée le 2026-12-14) :
+/// `gemini-2.5-flash` est déprécié et routé vers ce modèle lite, rapide
+/// et adapté à la transcription par segments.
+pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
+
+/// Modèles Gemini proposés dans l'interface (du plus rapide au plus capable ;
+/// la liste affichée vit dans index.html, celle-ci sert de référence).
+#[allow(dead_code)]
+pub const GEMINI_MODELS: [&str; 5] = [
+    "gemini-3.5-flash-lite",
+    "gemini-transcribe-1",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash",
+    "gemini-2.5-flash-lite",
+];
+
+/// Migre un modèle Gemini stocké devenu obsolète. Renvoie `true` si le
+/// réglage a changé (l'appelant peut alors persister la migration).
+/// Ne touche pas aux autres modèles choisis explicitement par l'utilisateur.
+pub fn migrate_gemini_model(settings: &mut Settings) -> bool {
+    match settings.gemini_model.trim() {
+        "" | "gemini-2.5-flash" | "gemini-2.5-pro" => {
+            settings.gemini_model = DEFAULT_GEMINI_MODEL.into();
+            true
+        }
+        _ => false,
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             provider: "Gemini".into(),
             gemini_key: String::new(),
-            gemini_model: "gemini-2.5-flash".into(),
+            gemini_model: DEFAULT_GEMINI_MODEL.into(),
             groq_key: String::new(),
             groq_model: "whisper-large-v3-turbo".into(),
             cf_key: String::new(),
@@ -44,11 +77,15 @@ impl Default for Settings {
             prompt: "Transcris fidèlement la dictée. Corrige la ponctuation et les majuscules, \
                      ne résume pas, n'ajoute aucun commentaire."
                 .into(),
-            streaming: false,
+            // Segments rapides par défaut pour les nouvelles installations :
+            // le texte apparaît pendant la dictée. Les réglages existants
+            // conservent leur propre valeur.
+            streaming: true,
             aperture_fallback: true,
             auto_type: false,
             theme: "dark".into(),
             always_on_top: false,
+            bubble_enabled: true,
             autostart: false,
             close_to_tray: false,
             hotkey: "Ctrl+Alt+Space".into(),
@@ -68,12 +105,24 @@ pub struct Transcription {
     pub fallback: bool,
 }
 
+/// Client HTTP partagé : en streaming par segments, réutiliser les
+/// connexions (keep-alive) évite un handshake TLS par segment.
 fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    use std::sync::{Mutex, OnceLock};
+    static CLIENT: OnceLock<Mutex<Option<reqwest::Client>>> = OnceLock::new();
+    let slot = CLIENT.get_or_init(|| Mutex::new(None));
+    let mut guard = slot.lock().map_err(|e| format!("Client HTTP : {e}"))?;
+    if let Some(c) = guard.as_ref() {
+        return Ok(c.clone());
+    }
+    let built = reqwest::Client::builder()
         .timeout(Duration::from_secs(90))
         .connect_timeout(Duration::from_secs(15))
+        .pool_idle_timeout(Duration::from_secs(90))
         .build()
-        .map_err(|e| format!("Client HTTP : {e}"))
+        .map_err(|e| format!("Client HTTP : {e}"))?;
+    *guard = Some(built.clone());
+    Ok(built)
 }
 
 fn api_error(status: reqwest::StatusCode, body: &str) -> String {
@@ -172,7 +221,12 @@ async fn gemini(s: &Settings, wav: &[u8]) -> Result<String, String> {
         return Err("Aucune clé Gemini enregistrée.".into());
     }
     let b64 = base64::engine::general_purpose::STANDARD.encode(wav);
-    let model = if s.gemini_model.trim().is_empty() { "gemini-2.5-flash" } else { s.gemini_model.trim() };
+    // Filet de sécurité si un ancien réglage arrive sans passer par la
+    // migration : les modèles dépréciés sont remplacés par le défaut actuel.
+    let model = match s.gemini_model.trim() {
+        "" | "gemini-2.5-flash" | "gemini-2.5-pro" => DEFAULT_GEMINI_MODEL,
+        other => other,
+    };
     let url = format!(
         "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={}",
         s.gemini_key.trim()
@@ -229,6 +283,8 @@ async fn groq(s: &Settings, wav: &[u8]) -> Result<String, String> {
         .file_name("audio.wav")
         .mime_str("audio/wav")
         .map_err(|e| e.to_string())?;
+    // response_format=json suffit (pas besoin de verbose_json) et transmettre
+    // la langue évite la détection, ce qui réduit la latence (doc Groq).
     let mut form = reqwest::multipart::Form::new()
         .text("model", model.to_string())
         .text("response_format", "json")

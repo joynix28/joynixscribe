@@ -628,14 +628,20 @@ private fun MenuPanel(state: OverlayState, actions: OverlayActions) {
         )
     }
     Spacer(Modifier.height(8.dp))
+    val keyboardActive = JoynixKeyboardService.isActive
     Text(
-        if (state.accessibilityConnected) {
-            "Service d'accessibilité actif · insertion au curseur"
-        } else {
-            "Service d'accessibilité inactif · le texte sera copié"
+        when {
+            keyboardActive -> "Clavier JoynixScribe actif · écriture directe dans le champ"
+            state.accessibilityConnected ->
+                "Accessibilité active · écriture dans le champ focalisé"
+            else -> "Ni clavier ni accessibilité · le texte sera copié"
         },
         style = MaterialTheme.typography.labelSmall,
-        color = if (state.accessibilityConnected) scheme.onSurfaceVariant else scheme.error,
+        color = if (keyboardActive || state.accessibilityConnected) {
+            scheme.onSurfaceVariant
+        } else {
+            scheme.error
+        },
     )
 }
 

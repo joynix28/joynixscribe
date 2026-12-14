@@ -53,7 +53,10 @@ class GeminiClient {
             })
             put("generationConfig", buildJsonObject {
                 // Gemini 3+ ignore (et rejettent bientôt) temperature/topP : on ne les envoie que si utile.
-                if (!model.startsWith("gemini-3") && !model.startsWith("gemini-4")) {
+                // Idem pour le modèle dédié transcription, au schéma plus strict.
+                if (!model.startsWith("gemini-3") && !model.startsWith("gemini-4") &&
+                    !model.startsWith("gemini-transcribe")
+                ) {
                     put("temperature", 0.0)
                 }
                 // Budget de sortie calibré sur la durée réelle : la parole consomme ~3 tokens/s.

@@ -1,7 +1,12 @@
-//! Persistance locale : réglages + historique.
+//! Persistance locale : réglages + historique + position de la bulle.
 //!
-//! Les fichiers vivent dans `%APPDATA%\JoynixScribe` (jamais dans le dossier
-//! courant : un exe installé dans Program Files ne peut pas y écrire).
+//! Le dossier est celui de `app_config_dir()` de Tauri, lié à l'identifier
+//! `com.joynix.joynixscribe` (inchangé depuis la 2.x, donc mise à jour sans
+//! perte des clés API) :
+//! - Windows : `%APPDATA%\com.joynix.joynixscribe`
+//! - Linux   : `$XDG_CONFIG_HOME/com.joynix.joynixscribe`
+//!             (par défaut `~/.config/com.joynix.joynixscribe`)
+//! Jamais le dossier courant : un exe installé ne peut pas y écrire.
 
 use crate::providers::Settings;
 use serde::{Deserialize, Serialize};
@@ -125,4 +130,29 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
     let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
     (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// Position mémorisée de la bulle flottante (coordonnées physiques).
+/// Fichier séparé des réglages : les déplacements de la bulle ne doivent
+/// jamais écraser les clés API en cours d'édition dans la fenêtre principale.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct BubblePos {
+    pub x: i32,
+    pub y: i32,
+}
+
+fn bubble_pos_path() -> PathBuf {
+    dir().join("bubble-position.json")
+}
+
+pub fn load_bubble_pos() -> Option<BubblePos> {
+    std::fs::read_to_string(bubble_pos_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+}
+
+pub fn save_bubble_pos(pos: BubblePos) {
+    if let Ok(json) = serde_json::to_string(&pos) {
+        let _ = write_atomic(&bubble_pos_path(), &json);
+    }
 }

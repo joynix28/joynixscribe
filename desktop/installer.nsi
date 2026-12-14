@@ -4,7 +4,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APP_NAME "JoynixScribe"
-!define APP_VERSION "2.4.0"
+!define APP_VERSION "3.0.0"
 !define APP_PUBLISHER "Joynix"
 !define APP_EXE "JoynixScribe.exe"
 !define APP_ID "com.joynix.joynixscribe"
@@ -24,7 +24,7 @@ ShowUninstDetails show
 !define MUI_ICON "src-tauri\icons\icon.ico"
 !define MUI_UNICON "src-tauri\icons\icon.ico"
 !define MUI_WELCOMEPAGE_TITLE "Installer ${APP_NAME}"
-!define MUI_WELCOMEPAGE_TEXT "JoynixScribe transforme votre voix en texte avec Gemini, Groq, Cloudflare ou Aperture.$\r$\n$\r$\nAucune capture d'écran, aucune télémétrie : seul l'audio part chez le fournisseur que vous choisissez.$\r$\n$\r$\nL'installation se fait pour votre compte Windows, sans droits administrateur."
+!define MUI_WELCOMEPAGE_TEXT "JoynixScribe transforme votre voix en texte avec Gemini, Groq, Cloudflare ou Aperture, avec bulle flottante et streaming par segments.$\r$\n$\r$\nAucune capture d'écran, aucune télémétrie : seul l'audio part chez le fournisseur que vous choisissez.$\r$\n$\r$\nL'installation se fait pour votre compte Windows, sans droits administrateur."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Lancer ${APP_NAME}"
 !define MUI_FINISHPAGE_SHOWREADME ""
@@ -48,6 +48,9 @@ LangString DESC_DESKTOP ${LANG_FRENCH} "Ajoute un raccourci JoynixScribe sur le 
 LangString DESC_AUTOSTART ${LANG_FRENCH} "Démarre JoynixScribe automatiquement à l'ouverture de session."
 
 Section "Application JoynixScribe" SEC_APP
+  ; Mise a jour sur place : meme dossier d'installation et meme identifier
+  ; (com.joynix.joynixscribe), donc reglages, cles API et historique sont
+  ; conserves. Ne pas changer APP_ID ni InstallDir sans migration.
   SectionIn RO
   SetOutPath "$INSTDIR"
   SetOverwrite on

@@ -131,9 +131,9 @@ object PunctuationProcessor {
         return result
     }
 
-    private fun capitalizeSentences(text: String): String {
+    private fun capitalizeSentences(text: String, capitalizeFirst: Boolean = true): String {
         val builder = StringBuilder(text.length)
-        var capitalizeNext = true
+        var capitalizeNext = capitalizeFirst
         for (char in text) {
             when {
                 capitalizeNext && char.isLetter() -> {
@@ -160,6 +160,31 @@ object PunctuationProcessor {
             result += "."
         }
         return result
+    }
+
+    /**
+     * Post-traitement d'un fragment de streaming (delta Gemini Live ou segment) :
+     * dictionnaire, commandes parlées et typographie, mais PAS de point final
+     * forcé ni de majuscule initiale systématique — le fragment s'insère au
+     * milieu d'une phrase déjà commencée. [capitalizeFirst] ne vaut que si le
+     * texte déjà inséré se termine par une fin de phrase (ou est vide).
+     */
+    fun processStreaming(
+        raw: String,
+        settings: AppSettings,
+        dictionary: List<DictionaryEntry> = emptyList(),
+        capitalizeFirst: Boolean = false,
+    ): String {
+        var text = raw.trim()
+        if (text.isEmpty()) return ""
+        text = applyDictionary(text, dictionary)
+        if (settings.spokenCommands) text = applySpokenCommands(text)
+        text = cleanup(text, settings.frenchTypography)
+        if (settings.punctuation && settings.frenchTypography) text = frenchTypography(text)
+        if (settings.autoCapitalize) {
+            text = capitalizeSentences(text, capitalizeFirst)
+        }
+        return text.trim()
     }
 
     /** Utilisé pour les aperçus : pas de point final ajouté, pas de majuscule forcée en fin de flux. */

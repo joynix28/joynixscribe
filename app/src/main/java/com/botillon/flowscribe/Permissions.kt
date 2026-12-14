@@ -10,7 +10,9 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import android.view.inputmethod.InputMethodManager
 import com.botillon.flowscribe.service.DictationAccessibilityService
+import com.botillon.flowscribe.service.JoynixKeyboardService
 
 object Permissions {
 
@@ -48,6 +50,41 @@ object Permissions {
     )
 
     fun accessibilityIntent(): Intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+
+    // ------------------------------------------------- clavier JoynixScribe
+
+    private fun keyboardComponent(context: Context): ComponentName =
+        ComponentName(context, JoynixKeyboardService::class.java)
+
+    /** Le clavier JoynixScribe est activé dans les réglages système. */
+    fun isKeyboardEnabled(context: Context): Boolean {
+        val manager = context.getSystemService(InputMethodManager::class.java) ?: return false
+        val expected = keyboardComponent(context).flattenToString()
+        return runCatching {
+            manager.enabledInputMethodList.any { it.id == expected }
+        }.getOrDefault(false)
+    }
+
+    /** Le clavier JoynixScribe est le clavier actuellement sélectionné. */
+    fun isKeyboardSelected(context: Context): Boolean {
+        val current = runCatching {
+            Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.DEFAULT_INPUT_METHOD,
+            )
+        }.getOrNull() ?: return false
+        return ComponentName.unflattenFromString(current) == keyboardComponent(context)
+    }
+
+    fun inputMethodSettingsIntent(): Intent = Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)
+
+    /** Ouvre le sélecteur de clavier système. */
+    fun showInputMethodPicker(context: Context) {
+        runCatching {
+            val manager = context.getSystemService(InputMethodManager::class.java)
+            manager?.showInputMethodPicker()
+        }
+    }
 
     fun batteryIntent(context: Context): Intent = Intent(
         Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,

@@ -33,7 +33,10 @@ data class Recording(
  */
 class AudioRecorder {
 
-    private val pcm = ByteArrayOutputStream(16_000 * 2 * 20)
+    // Capture stockée en morceaux : pcmSlice() ne recopie plus tout
+    // l'enregistrement à chaque cycle du streaming (avant : O(n) par appel).
+    private val pcmChunks = ArrayList<ByteArray>()
+    private var pcmTotalBytes = 0
     // Anneau des N dernières secondes : évite de copier l'intégralité de la
     // capture pour un aperçu live, ce qui coûtait O(n) à chaque cycle.
     private val tailCapacity = 22 * 16_000 * 2
@@ -47,6 +50,23 @@ class AudioRecorder {
     private var scope: CoroutineScope? = null
     @Volatile private var capturing = false
     private var startedAt = 0L
+
+    /**
+     * Callback PCM temps réel (streaming Gemini Live) : reçoit des copies de
+     * ~100 ms de PCM 16 bits mono 16 kHz au fil de la capture. L'enregistrement
+     * complet continue en parallèle (repli fichier / historique). À poser
+     * avant [start] ; remettre à null après l'arrêt.
+     */
+    @Volatile
+    var pcmCallback: ((ByteArray) -> Unit)? = null
+
+    // Accumulateur de chunks ~100 ms, touché uniquement par le thread de lecture.
+    private val pendingPcm = ByteArrayOutputStream(PCM_CHUNK_BYTES * 2)
+
+    // Génération de capture : empêche le flush d'une capture annulée d'envoyer
+    // son audio à la session suivante en cas de redémarrage rapide.
+    @Volatile
+    private var captureGeneration = 0
 
     private val _level = MutableStateFlow(0f)
     val level: StateFlow<Float> = _level.asStateFlow()
@@ -95,8 +115,9 @@ class AudioRecorder {
         }
         val recorder = created ?: return false
 
-        synchronized(lock) { pcm.reset() }
+        synchronized(lock) { pcmChunks.clear(); pcmTotalBytes = 0 }
         synchronized(lock) { tailSize = 0; tailHead = 0 }
+        pendingPcm.reset()
         record = recorder
         this.scope = scope
         startedAt = System.currentTimeMillis()
@@ -110,35 +131,46 @@ class AudioRecorder {
             return false
         }
 
+        val generation = ++captureGeneration
         readJob = scope.launch(Dispatchers.IO) {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val buffer = ByteArray(bufferBytes)
             var lastLevelAt = 0L
             var smoothed = 0f
-            while (isActive && capturing) {
-                val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrDefault(0)
-                if (read <= 0) {
-                    if (read < 0) break
-                    // Évite un busy-wait CPU si AudioRecord renvoie 0 de façon répétée.
-                    if (read == 0) delay(5)
-                    continue
-                }
-                synchronized(lock) { pcm.write(buffer, 0, read) }
-                appendToTail(buffer, read)
-
-                val now = System.currentTimeMillis()
-                if (now - lastLevelAt >= 55L) {
-                    lastLevelAt = now
-                    val instant = rms(buffer, read)
-                    smoothed = if (instant > smoothed) {
-                        smoothed * 0.35f + instant * 0.65f
-                    } else {
-                        smoothed * 0.72f + instant * 0.28f
+            try {
+                while (isActive && capturing) {
+                    val read = runCatching { recorder.read(buffer, 0, buffer.size) }.getOrDefault(0)
+                    if (read <= 0) {
+                        if (read < 0) break
+                        // Évite un busy-wait CPU si AudioRecord renvoie 0 de façon répétée.
+                        if (read == 0) delay(5)
+                        continue
                     }
-                    _level.value = smoothed.coerceIn(0f, 1f)
+                    synchronized(lock) {
+                        pcmChunks.add(buffer.copyOf(read))
+                        pcmTotalBytes += read
+                    }
+                    appendToTail(buffer, read)
+                    emitPcmChunks(buffer, read)
+
+                    val now = System.currentTimeMillis()
+                    if (now - lastLevelAt >= 55L) {
+                        lastLevelAt = now
+                        val instant = rms(buffer, read)
+                        smoothed = if (instant > smoothed) {
+                            smoothed * 0.35f + instant * 0.65f
+                        } else {
+                            smoothed * 0.72f + instant * 0.28f
+                        }
+                        _level.value = smoothed.coerceIn(0f, 1f)
+                    }
                 }
+            } finally {
+                // Dernier fragment (< 100 ms) : indispensable pour que la fin
+                // de phrase parte aussi en streaming avant audioStreamEnd.
+                if (generation == captureGeneration) flushPendingPcm()
+                _level.value = 0f
             }
-            _level.value = 0f
         }
         return true
     }
@@ -181,8 +213,8 @@ class AudioRecorder {
         record = null
         _level.value = 0f
 
-        val copy = synchronized(lock) { pcm.toByteArray() }
-        synchronized(lock) { pcm.reset(); tailSize = 0; tailHead = 0 }
+        val copy = synchronized(lock) { concatPcmLocked() }
+        synchronized(lock) { pcmChunks.clear(); pcmTotalBytes = 0; tailSize = 0; tailHead = 0 }
         val evenSize = copy.size - (copy.size % 2)
         if (evenSize < WavEncoder.SAMPLE_RATE / 4) return null
         val pcmAudio = copy.copyOf(evenSize)
@@ -196,6 +228,7 @@ class AudioRecorder {
     }
 
     fun cancel() {
+        captureGeneration++
         capturing = false
         val recorder = record
         record = null
@@ -204,20 +237,71 @@ class AudioRecorder {
         readJob?.cancel()
         readJob = null
         runCatching { recorder?.release() }
-        synchronized(lock) { pcm.reset(); tailSize = 0; tailHead = 0 }
+        synchronized(lock) { pcmChunks.clear(); pcmTotalBytes = 0; tailSize = 0; tailHead = 0 }
         _level.value = 0f
     }
 
     val elapsedMs: Long
         get() = if (startedAt == 0L) 0L else System.currentTimeMillis() - startedAt
 
-    fun pcmSize(): Int = synchronized(lock) { pcm.size() }
+    fun pcmSize(): Int = synchronized(lock) { pcmTotalBytes }
 
-    fun pcmSlice(startByte: Int, endByte: Int): ByteArray {
-        val copy = synchronized(lock) { pcm.toByteArray() }
-        val s = startByte.coerceIn(0, copy.size)
-        val e = endByte.coerceIn(s, copy.size)
-        return copy.copyOfRange(s, e)
+    /** Copie de la plage [startByte, endByte) sans recopier toute la capture. */
+    fun pcmSlice(startByte: Int, endByte: Int): ByteArray = synchronized(lock) {
+        val start = startByte.coerceIn(0, pcmTotalBytes)
+        val end = endByte.coerceIn(start, pcmTotalBytes)
+        if (end <= start) return@synchronized ByteArray(0)
+        val out = ByteArray(end - start)
+        var chunkStart = 0
+        var written = 0
+        for (chunk in pcmChunks) {
+            val chunkEnd = chunkStart + chunk.size
+            if (chunkEnd > start && chunkStart < end) {
+                val from = maxOf(start, chunkStart) - chunkStart
+                val to = minOf(end, chunkEnd) - chunkStart
+                System.arraycopy(chunk, from, out, written, to - from)
+                written += to - from
+                if (written >= out.size) break
+            }
+            chunkStart = chunkEnd
+        }
+        out
+    }
+
+    private fun concatPcmLocked(): ByteArray {
+        val out = ByteArray(pcmTotalBytes)
+        var offset = 0
+        for (chunk in pcmChunks) {
+            System.arraycopy(chunk, 0, out, offset, chunk.size)
+            offset += chunk.size
+        }
+        return out
+    }
+
+    /** Découpe le flux lu en chunks de ~100 ms pour le callback temps réel. */
+    private fun emitPcmChunks(buffer: ByteArray, read: Int) {
+        val callback = pcmCallback ?: return
+        pendingPcm.write(buffer, 0, read)
+        while (pendingPcm.size() >= PCM_CHUNK_BYTES) {
+            val all = pendingPcm.toByteArray()
+            val chunk = all.copyOf(PCM_CHUNK_BYTES)
+            pendingPcm.reset()
+            if (all.size > PCM_CHUNK_BYTES) {
+                pendingPcm.write(all, PCM_CHUNK_BYTES, all.size - PCM_CHUNK_BYTES)
+            }
+            runCatching { callback(chunk) }
+        }
+    }
+
+    private fun flushPendingPcm() {
+        val callback = pcmCallback
+        if (callback != null && pendingPcm.size() > 0) {
+            val rest = pendingPcm.toByteArray()
+            // PCM 16 bits : ne jamais envoyer un nombre impair d'octets.
+            val even = rest.size - (rest.size % 2)
+            if (even > 0) runCatching { callback(rest.copyOf(even)) }
+        }
+        pendingPcm.reset()
     }
 
     private fun appendToTail(buffer: ByteArray, read: Int) {
@@ -251,5 +335,8 @@ class AudioRecorder {
 
     private companion object {
         const val TAG = "FlowScribeAudio"
+
+        /** 100 ms de PCM 16 kHz mono 16 bits. */
+        const val PCM_CHUNK_BYTES = 3_200
     }
 }

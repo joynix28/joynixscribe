@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "bubble",
+  "description": "Permissions de la bulle flottante (glisser-déplacer uniquement, le reste passe par les commandes Rust)",
+  "windows": [
+    "bubble"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging"
+  ]
+}

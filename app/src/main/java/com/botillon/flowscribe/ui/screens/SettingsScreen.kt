@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardVoice
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
@@ -52,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.botillon.flowscribe.BuildConfig
+import com.botillon.flowscribe.Permissions
 import com.botillon.flowscribe.data.ApiKeyEntry
 import com.botillon.flowscribe.data.AppSettings
 import com.botillon.flowscribe.data.BubbleAccent
@@ -107,6 +110,24 @@ fun SettingsScreen(
     val ecoReady = !settings.livePreview &&
         !settings.hedgeEnabled &&
         settings.geminiModel == Provider.GEMINI.defaultModel
+
+    // État écriture directe : relu régulièrement pour refléter un retour des
+    // réglages système (activation du clavier, accessibilité) sans redémarrer.
+    val context = LocalContext.current
+    var keyboardEnabled by remember { mutableStateOf(Permissions.isKeyboardEnabled(context)) }
+    var keyboardSelected by remember { mutableStateOf(Permissions.isKeyboardSelected(context)) }
+    var accessibilityConnected by remember {
+        mutableStateOf(com.botillon.flowscribe.service.DictationAccessibilityService.isConnected)
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            keyboardEnabled = Permissions.isKeyboardEnabled(context)
+            keyboardSelected = Permissions.isKeyboardSelected(context)
+            accessibilityConnected =
+                com.botillon.flowscribe.service.DictationAccessibilityService.isConnected
+            kotlinx.coroutines.delay(1_500)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -242,16 +263,31 @@ fun SettingsScreen(
                 SwitchRow(
                     icon = Icons.Rounded.GraphicEq,
                     title = "Mode streaming (live)",
-                    subtitle = "Transcrit au fil de la parole : le texte apparaît pendant que tu parles, sans attendre la fin",
+                    subtitle = "Transcrit au fil de la parole : le texte s'écrit pendant que tu parles, sans attendre la fin",
                     checked = settings.streamingMode,
                     onChange = { vm.setStreamingMode(it) },
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Segmentation automatique sur les silences. Coût un peu plus élevé (plusieurs appels), mais retour immédiat. En cas de micro de mauvaise qualité, les segments non vocaux sont ignorés.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (settings.streamingMode) {
+                    SwitchRow(
+                        icon = Icons.Rounded.Bolt,
+                        title = "Gemini Live (quasi instantané)",
+                        subtitle = "WebSocket Gemini : partiel en direct, écriture au fil de l'eau. Gemini en principal requis.",
+                        checked = settings.geminiLiveEnabled,
+                        onChange = { vm.setGeminiLiveEnabled(it) },
+                    )
+                    Text(
+                        "Live ponctue et nettoie, mais n'applique pas les styles personnalisés (email, notes…) : la note de fin indique « Live (style simplifié) ». Désactive Live pour le style complet, ou si Gemini n'est pas le principal : le streaming par segments (découpe sur les silences) prend alors le relais. Si Live échoue, la dictée retombe automatiquement sur la transcription fichier.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Avec Gemini en principal, le streaming utilise Gemini Live (quasi instantané). Sinon, segmentation automatique sur les silences, chaque segment écrit dès sa transcription.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 DividerLine()
                 SwitchRow(
                     icon = Icons.Rounded.Cloud,
@@ -343,10 +379,94 @@ fun SettingsScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     when (settings.insertMode) {
-                        InsertMode.AUTO -> "Écrit directement dans le champ, puis colle si l'app refuse."
-                        InsertMode.SET_TEXT -> "Remplace le contenu du champ actif. Très fiable, mais écrase le texte existant."
-                        InsertMode.PASTE -> "Colle au curseur via le presse-papiers. Compatible avec plus d'apps."
+                        InsertMode.AUTO -> "Clavier JoynixScribe si actif, sinon accessibilité sur le champ focalisé. Presse-papiers en dernier recours seulement."
+                        InsertMode.KEYBOARD -> "Écrit uniquement via le clavier JoynixScribe : le plus instantané. Active-le dans « Écriture directe » ci-dessous."
+                        InsertMode.SET_TEXT -> "Accessibilité : écrit dans le champ focalisé, sans changer de clavier."
+                        InsertMode.PASTE -> "Accessibilité : colle au curseur via le presse-papiers (restauré ensuite)."
                     },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item {
+            SettingsSection(
+                title = "Écriture directe",
+                subtitle = "Le texte dans le champ, pas dans le presse-papiers",
+            ) {
+                SettingRow(
+                    icon = Icons.Rounded.Keyboard,
+                    title = "Clavier JoynixScribe",
+                    subtitle = when {
+                        keyboardSelected -> "Activé et sélectionné : écriture instantanée dans le champ"
+                        keyboardEnabled -> "Activé, mais un autre clavier est sélectionné"
+                        else -> "Non activé : la voie la plus fiable et la plus rapide"
+                    },
+                    tint = if (keyboardSelected) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    trailing = {
+                        if (keyboardSelected) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Permissions.inputMethodSettingsIntent())
+                            }
+                        },
+                    ) { Text("Activer le clavier") }
+                    TextButton(
+                        onClick = { Permissions.showInputMethodPicker(context) },
+                    ) { Text("Choisir le clavier") }
+                }
+                Text(
+                    "Le panneau JoynixScribe sert à dicter (Dicter/Arrêter, espace, retour, entrée) ; pour taper, rebascule vers ton clavier habituel avec « Claviers ». Les champs mot de passe sont refusés.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                DividerLine()
+                SettingRow(
+                    icon = Icons.Rounded.Accessibility,
+                    title = "Accessibilité (sans changer de clavier)",
+                    subtitle = if (accessibilityConnected || permissions.accessibility) {
+                        "Active : écrit dans le champ focalisé"
+                    } else {
+                        "Inactive : nécessaire si tu ne veux pas du clavier JoynixScribe"
+                    },
+                    tint = if (accessibilityConnected || permissions.accessibility) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.tertiary
+                    },
+                    trailing = {
+                        if (accessibilityConnected || permissions.accessibility) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            TextButton(onClick = { onPermission(PermKind.ACCESSIBILITY) }) {
+                                Text("Activer")
+                            }
+                        }
+                    },
+                )
+                Text(
+                    "En mode Automatique, l'ordre est : clavier JoynixScribe, puis accessibilité, puis presse-papiers en dernier recours (avec une note claire quand ça arrive).",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -651,7 +771,7 @@ fun SettingsScreen(
 
         item {
             Text(
-                "JoynixScribe ne remplace pas le clavier : il insère le texte dans le champ actif via le service d'accessibilité. Certaines apps (banques, champs sécurisés) refusent l'insertion ; le texte est alors copié.",
+                "JoynixScribe écrit dans le champ actif via son clavier de dictée (optionnel) ou via le service d'accessibilité. Certaines apps (banques, champs sécurisés) refusent l'insertion ; le texte est alors copié, avec une note explicite.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.padding(horizontal = 4.dp),

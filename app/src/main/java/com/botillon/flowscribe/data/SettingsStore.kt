@@ -38,7 +38,13 @@ class SettingsStore(private val context: Context) {
             fallbackTimeoutMs = (p[Keys.FALLBACK_TIMEOUT] ?: 3500L).coerceIn(1000L, 8000L),
             hedgeEnabled = p[Keys.HEDGE] ?: false,
             hedgeDelayMs = (p[Keys.HEDGE_DELAY] ?: 650L).coerceIn(250L, 2000L),
-            geminiModel = p[Keys.GEMINI_MODEL] ?: Provider.GEMINI.defaultModel,
+            // Migration douce : gemini-2.5-flash est déprécié (routé vers
+            // gemini-3.5-flash-lite depuis le 2026-12-01). On remappe à la
+            // lecture, sans toucher aux autres réglages ni aux clés API.
+            geminiModel = when (val stored = p[Keys.GEMINI_MODEL]) {
+                null, "", "gemini-2.5-flash" -> Provider.GEMINI.defaultModel
+                else -> stored
+            },
             groqModel = p[Keys.GROQ_MODEL] ?: Provider.GROQ.defaultModel,
             cloudflareModel = p[Keys.CLOUDFLARE_MODEL] ?: Provider.CLOUDFLARE.defaultModel,
             language = p[Keys.LANGUAGE] ?: "auto",
@@ -72,6 +78,7 @@ class SettingsStore(private val context: Context) {
             sendAppContext = p[Keys.SEND_APP_CONTEXT] ?: true,
             appAwarePrompts = p[Keys.APP_AWARE_PROMPTS] ?: true,
             streamingMode = p[Keys.STREAMING_MODE] ?: false,
+            geminiLiveEnabled = p[Keys.GEMINI_LIVE] ?: true,
             dailyKeyRequestLimit = (p[Keys.DAILY_KEY_LIMIT] ?: 0).coerceIn(0, 500),
             onboardingDone = p[Keys.ONBOARDING] ?: false,
         )
@@ -139,6 +146,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setSendAppContext(value: Boolean) = edit { it[Keys.SEND_APP_CONTEXT] = value }
     suspend fun setAppAwarePrompts(value: Boolean) = edit { it[Keys.APP_AWARE_PROMPTS] = value }
     suspend fun setStreamingMode(value: Boolean) = edit { it[Keys.STREAMING_MODE] = value }
+    suspend fun setGeminiLiveEnabled(value: Boolean) = edit { it[Keys.GEMINI_LIVE] = value }
     suspend fun setApertureFallbackEnabled(value: Boolean) = edit { it[Keys.APERTURE_FALLBACK] = value }
     suspend fun setApertureStreamingEnabled(value: Boolean) = edit { it[Keys.APERTURE_STREAMING] = value }
     suspend fun setDailyKeyRequestLimit(value: Int) = edit { it[Keys.DAILY_KEY_LIMIT] = value.coerceIn(0, 500) }
@@ -211,7 +219,9 @@ class SettingsStore(private val context: Context) {
             appendLine("    \"punctuation\": ${settings.punctuation},")
             appendLine("    \"spokenCommands\": ${settings.spokenCommands},")
             appendLine("    \"frenchTypography\": ${settings.frenchTypography},")
-            appendLine("    \"insertMode\": \"${settings.insertMode.name}\"")
+            appendLine("    \"insertMode\": \"${settings.insertMode.name}\",")
+            appendLine("    \"streamingMode\": ${settings.streamingMode},")
+            appendLine("    \"geminiLiveEnabled\": ${settings.geminiLiveEnabled}")
             appendLine("  },")
             appendLine("  \"prompts\": ${json.encodeToString(prompts)},")
             appendLine("  \"dictionary\": ${json.encodeToString(dictionary)}")
@@ -267,6 +277,8 @@ class SettingsStore(private val context: Context) {
         val SEND_APP_CONTEXT = booleanPreferencesKey("send_app_context")
         val APP_AWARE_PROMPTS = booleanPreferencesKey("app_aware_prompts")
         val STREAMING_MODE = booleanPreferencesKey("streaming_mode")
+        // Nouvelle clé 3.0.0 : les clés existantes ne sont jamais renommées.
+        val GEMINI_LIVE = booleanPreferencesKey("gemini_live_enabled")
         val APERTURE_FALLBACK = booleanPreferencesKey("aperture_fallback")
         val APERTURE_STREAMING = booleanPreferencesKey("aperture_streaming")
         val DAILY_KEY_LIMIT = intPreferencesKey("daily_key_limit")

@@ -2,10 +2,12 @@
 <resources>
     <string name="app_name">JoynixScribe</string>
     <string name="accessibility_label">JoynixScribe — insertion de texte</string>
-    <string name="accessibility_description">Permet à JoynixScribe d\'insérer la dictée dans le champ de texte de l\'application active, au curseur, sans remplacer votre clavier. Aucune lecture de contenu n\'est stockée.</string>
+    <string name="accessibility_description">Permet à JoynixScribe d\'insérer la dictée dans le champ de texte de l\'application active, au curseur, sans changer de clavier. Aucune lecture de contenu n\'est stockée.</string>
     <string name="notification_channel_service">Bulle de dictée</string>
     <string name="notification_channel_results">Transcriptions</string>
     <string name="notification_service_title">JoynixScribe est prêt</string>
     <string name="notification_service_text">Appuyez sur la bulle pour dicter</string>
     <string name="notification_stop">Arrêter</string>
+    <string name="ime_label">JoynixScribe — dictée</string>
+    <string name="ime_subtype_fr">Français (dictée)</string>
 </resources>

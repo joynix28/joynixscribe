@@ -1,8 +1,8 @@
 [package]
 name = "joynixscribe-desktop"
-version = "2.4.0"
+version = "3.0.0"
 edition = "2021"
-description = "Dictée vocale IA pour Windows"
+description = "Dictée vocale IA pour Windows et Linux"
 authors = ["Joynix"]
 
 [build-dependencies]

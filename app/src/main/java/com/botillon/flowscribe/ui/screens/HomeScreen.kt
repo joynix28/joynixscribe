@@ -422,7 +422,7 @@ private fun HeroCard(
                 if (bubbleRunning) {
                     "Touche la bulle pour parler. Le texte se pose là où tu écris."
                 } else {
-                    "Une bulle discrète sur tous tes écrans. Aucun clavier à remplacer."
+                    "Une bulle discrète sur tous tes écrans. Clavier de dictée optionnel pour écrire en direct."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.78f),

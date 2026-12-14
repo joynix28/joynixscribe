@@ -38,9 +38,10 @@ class GroqClient {
             .setType(MultipartBody.FORM)
             .addFormDataPart("file", "flowscribe.wav", wav.toRequestBody(WAV_MEDIA))
             .addFormDataPart("model", model)
-            .addFormDataPart("response_format", "verbose_json")
+            // "json" suffit (texte + usage) et répond plus vite que verbose_json.
+            // condition_on_previous_text n'est pas documenté chez Groq : retiré.
+            .addFormDataPart("response_format", "json")
             .addFormDataPart("temperature", "0")
-            .addFormDataPart("condition_on_previous_text", "false")
 
         if (language != "auto" && language.isNotBlank()) builder.addFormDataPart("language", language)
         if (vocabulary.isNotBlank()) builder.addFormDataPart("prompt", vocabulary.take(880))

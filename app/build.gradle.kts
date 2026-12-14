@@ -40,8 +40,10 @@ android {
         applicationId = "com.botillon.flowscribe"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.4.0"
+        // 3.0.0 : même applicationId qu'en 2.4.0, mise à jour sur place
+        // (réglages et clés API existants préservés).
+        versionCode = 6
+        versionName = "3.0.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
