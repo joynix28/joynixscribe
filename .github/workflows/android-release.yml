@@ -77,8 +77,14 @@ jobs:
           name: JoynixScribe-Android
           path: dist/JoynixScribe-*.apk
 
-      - name: Attacher l'APK à la release du tag
+      - name: Publier la release du tag avec l'APK
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "dist/JoynixScribe-$VERSION.apk" --clobber
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" \
+              --title "JoynixScribe $VERSION" \
+              --notes "APK Android signé JoynixScribe $VERSION. Voir le README pour les nouveautés de cette version. Mise à jour sur place depuis la 3.0.0 : même clé de signature, réglages et clés API conservés."
+          fi
+          gh release upload "$GITHUB_REF_NAME" "dist/JoynixScribe-$VERSION.apk" --clobber
