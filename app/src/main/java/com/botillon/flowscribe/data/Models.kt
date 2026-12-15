@@ -91,6 +91,33 @@ enum class InsertMode(val label: String) {
     PASTE("Collage"),
 }
 
+/**
+ * Chemin de capture micro. Sur certains téléphones (ex. Xiaomi), le chemin
+ * « voix » applique un antibruit agressif qui dégrade la dictée alors que
+ * l'enregistreur système est propre : ces modes permettent de comparer.
+ * Les noms STANDARD / RECORDER / RAW sont stockés tels quels dans les
+ * réglages : ne pas les renommer.
+ */
+enum class MicMode(val label: String, val description: String) {
+    /** Comportement historique : source reconnaissance vocale, traitement système inclus. */
+    STANDARD(
+        "Standard",
+        "Source reconnaissance vocale (repli micro générique). Le traitement du téléphone (antibruit, écho, gain) reste actif.",
+    ),
+
+    /** Source micro générique, comme l'enregistreur système, effets désactivés. */
+    RECORDER(
+        "Comme l'enregistreur",
+        "Source micro générique, comme l'enregistreur du téléphone, avec antibruit, annulation d'écho et gain automatique désactivés.",
+    ),
+
+    /** Source brute sans aucun traitement, si le téléphone la supporte. */
+    RAW(
+        "Brut, sans antibruit",
+        "Capture brute sans aucun traitement (repli micro générique si non supportée). Volume possiblement plus faible : parle à distance normale, le bruit ambiant est conservé.",
+    ),
+}
+
 enum class ThemeMode(val label: String) {
     SYSTEM("Système"),
     DARK("Sombre"),
@@ -237,6 +264,12 @@ data class AppSettings(
     val autoCapitalize: Boolean = true,
     val autoSpace: Boolean = true,
     val insertMode: InsertMode = InsertMode.AUTO,
+    /**
+     * Mode micro. Défaut RAW depuis la 3.0.1 : sur le Xiaomi 15 de test, le
+     * chemin voix (antibruit système) dégradait la dictée alors que
+     * l'enregistreur était propre. Comparaison A/B possible dans Réglages.
+     */
+    val micMode: MicMode = MicMode.RAW,
     val livePreview: Boolean = false,
     val previewIntervalMs: Long = 4000L,
     /** Secours sans clé : Aperture Sciences, après échec des fournisseurs à clé. */

@@ -38,6 +38,22 @@ Sous Linux, l'AppImage se lance directement (`chmod +x` puis exécuter) ; le
 `.deb` s'installe avec `sudo apt install ./JoynixScribe-3.0.0-amd64.deb`.
 Détails et limites X11/Wayland : voir [`desktop/LINUX.md`](./desktop/LINUX.md).
 
+## Nouveautés 3.0.1 (Android)
+
+- **Mode micro brut** : nouveau réglage **Réglages → Micro → Mode de
+  capture**, avec trois choix. **Brut, sans antibruit** (défaut depuis la
+  3.0.1) capture en source brute `UNPROCESSED` quand le téléphone la
+  supporte, sinon en source micro générique, avec antibruit, annulation
+  d'écho et gain automatique désactivés : aucun traitement, volume
+  possiblement plus faible et bruit ambiant conservé. **Comme
+  l'enregistreur** utilise la source micro générique, effets désactivés.
+  **Standard** garde l'ancien comportement (source reconnaissance vocale,
+  traitement du téléphone actif). Utile quand la voix est étouffée en
+  dictée alors que l'enregistreur du téléphone est propre, signe d'un
+  antibruit système agressif (constaté sur Xiaomi 15) : dicte la même
+  phrase dans chaque mode pour comparer. Mise à jour sur place depuis la
+  3.0.0, clés et réglages conservés.
+
 ## Nouveautés 3.0.0
 
 - **Écriture directe Android** : nouveau **clavier JoynixScribe** (IME) qui

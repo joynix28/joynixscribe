@@ -1,11 +1,18 @@
 package com.botillon.flowscribe.audio
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import android.os.Process
 import android.util.Log
+import com.botillon.flowscribe.data.MicMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,8 +37,15 @@ data class Recording(
 /**
  * Capture PCM 16 bits mono 16 kHz directement en mémoire : pas de fichier temporaire,
  * snapshot possible pendant l'enregistrement pour l'aperçu live, WAV construit à la fin.
+ *
+ * Le mode micro ([MicMode]) choisit la source de capture : sur certains
+ * téléphones, le chemin « voix » (VOICE_RECOGNITION / VOICE_COMMUNICATION)
+ * applique un antibruit système qui dégrade la dictée, alors que la source
+ * MIC de l'enregistreur ou la source brute UNPROCESSED sont propres.
  */
-class AudioRecorder {
+class AudioRecorder(context: Context) {
+
+    private val appContext: Context = context.applicationContext
 
     // Capture stockée en morceaux : pcmSlice() ne recopie plus tout
     // l'enregistrement à chaque cycle du streaming (avant : O(n) par appel).
@@ -46,6 +60,13 @@ class AudioRecorder {
     private val lock = Any()
 
     private var record: AudioRecord? = null
+
+    // Effets de prétraitement désactivés en modes RECORDER / RAW : références
+    // gardées pendant toute la capture, libérées dans stop() / cancel().
+    private var noiseSuppressor: NoiseSuppressor? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private var gainControl: AutomaticGainControl? = null
+
     private var readJob: Job? = null
     private var scope: CoroutineScope? = null
     @Volatile private var capturing = false
@@ -74,7 +95,7 @@ class AudioRecorder {
     val isRecording: Boolean get() = capturing
 
     @SuppressLint("MissingPermission")
-    fun start(scope: CoroutineScope): Boolean {
+    fun start(scope: CoroutineScope, micMode: MicMode = MicMode.RAW): Boolean {
         if (capturing) return true
         val sampleRate = WavEncoder.SAMPLE_RATE
         val minBuffer = AudioRecord.getMinBufferSize(
@@ -85,11 +106,13 @@ class AudioRecorder {
         if (minBuffer <= 0) return false
         val bufferBytes = max(minBuffer, sampleRate / 5 * 2)
 
-        val candidates = intArrayOf(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            MediaRecorder.AudioSource.MIC,
+        val candidates = sourceCandidates(micMode)
+        Log.i(
+            TAG,
+            "Démarrage capture mode=$micMode sources=${candidates.joinToString { sourceName(it) }}",
         )
         var created: AudioRecord? = null
+        var chosenSource = -1
         for (source in candidates) {
             val candidate = try {
                 AudioRecord.Builder()
@@ -109,6 +132,7 @@ class AudioRecorder {
             }
             if (candidate != null && candidate.state == AudioRecord.STATE_INITIALIZED) {
                 created = candidate
+                chosenSource = source
                 break
             }
             candidate?.release()
@@ -123,9 +147,16 @@ class AudioRecorder {
         startedAt = System.currentTimeMillis()
         capturing = true
 
+        Log.i(TAG, "Source choisie mode=$micMode source=${sourceName(chosenSource)}")
+        // Avant startRecording : même le début de phrase doit être sans traitement.
+        if (micMode != MicMode.STANDARD) {
+            disablePreprocessingEffects(recorder.audioSessionId)
+        }
+
         val started = runCatching { recorder.startRecording() }.isSuccess
         if (!started) {
             capturing = false
+            releasePreprocessingEffects()
             runCatching { recorder.release() }
             record = null
             return false
@@ -209,6 +240,7 @@ class AudioRecorder {
         runCatching { recorder.stop() }
         readJob?.cancelAndJoin()
         readJob = null
+        releasePreprocessingEffects()
         runCatching { recorder.release() }
         record = null
         _level.value = 0f
@@ -236,6 +268,7 @@ class AudioRecorder {
         runCatching { recorder?.stop() }
         readJob?.cancel()
         readJob = null
+        releasePreprocessingEffects()
         runCatching { recorder?.release() }
         synchronized(lock) { pcmChunks.clear(); pcmTotalBytes = 0; tailSize = 0; tailHead = 0 }
         _level.value = 0f
@@ -266,6 +299,111 @@ class AudioRecorder {
             chunkStart = chunkEnd
         }
         out
+    }
+
+    /**
+     * Sources essayées dans l'ordre selon le mode. UNPROCESSED n'est tentée
+     * que si le téléphone déclare la supporter : sinon Android la fait
+     * retomber silencieusement sur DEFAULT, avec traitement inconnu.
+     */
+    private fun sourceCandidates(micMode: MicMode): IntArray = when (micMode) {
+        MicMode.STANDARD -> intArrayOf(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.MIC,
+        )
+        MicMode.RECORDER -> intArrayOf(
+            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+        )
+        MicMode.RAW -> if (isUnprocessedSupported()) {
+            intArrayOf(
+                MediaRecorder.AudioSource.UNPROCESSED,
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            )
+        } else {
+            Log.i(TAG, "UNPROCESSED non supportée sur cet appareil, repli MIC")
+            intArrayOf(
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            )
+        }
+    }
+
+    private fun isUnprocessedSupported(): Boolean {
+        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        val supported = audioManager
+            .getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+        Log.i(TAG, "Support UNPROCESSED déclaré par l'appareil : $supported")
+        return supported
+    }
+
+    /**
+     * Coupe antibruit, annulation d'écho et gain automatique sur la session
+     * de capture. Certains téléphones insèrent ces effets par défaut selon
+     * la source : on logue l'état initial, puis on désactive si besoin.
+     */
+    private fun disablePreprocessingEffects(audioSessionId: Int) {
+        noiseSuppressor = disableEffect(
+            name = "NoiseSuppressor",
+            available = NoiseSuppressor.isAvailable(),
+        ) { NoiseSuppressor.create(audioSessionId) }
+        echoCanceler = disableEffect(
+            name = "AcousticEchoCanceler",
+            available = AcousticEchoCanceler.isAvailable(),
+        ) { AcousticEchoCanceler.create(audioSessionId) }
+        gainControl = disableEffect(
+            name = "AutomaticGainControl",
+            available = AutomaticGainControl.isAvailable(),
+        ) { AutomaticGainControl.create(audioSessionId) }
+    }
+
+    private fun <T : AudioEffect> disableEffect(
+        name: String,
+        available: Boolean,
+        create: () -> T?,
+    ): T? {
+        if (!available) {
+            Log.i(TAG, "Effet $name non disponible sur cet appareil")
+            return null
+        }
+        val effect = runCatching { create() }
+            .onFailure { Log.w(TAG, "Effet $name impossible à créer: ${it.message}") }
+            .getOrNull() ?: return null
+        val wasEnabled = runCatching { effect.enabled }.getOrDefault(false)
+        if (wasEnabled) {
+            val result = runCatching { effect.setEnabled(false) }
+                .onFailure { Log.w(TAG, "Effet $name impossible à désactiver: ${it.message}") }
+                .getOrDefault(AudioEffect.ERROR)
+            Log.i(
+                TAG,
+                "Effet $name activé par défaut, désactivation demandée " +
+                    "(résultat=$result, activé maintenant=${runCatching { effect.enabled }.getOrNull()})",
+            )
+        } else {
+            Log.i(TAG, "Effet $name déjà désactivé par défaut")
+        }
+        return effect
+    }
+
+    private fun releasePreprocessingEffects() {
+        runCatching { noiseSuppressor?.release() }
+        noiseSuppressor = null
+        runCatching { echoCanceler?.release() }
+        echoCanceler = null
+        runCatching { gainControl?.release() }
+        gainControl = null
+    }
+
+    private fun sourceName(source: Int): String = when (source) {
+        MediaRecorder.AudioSource.DEFAULT -> "DEFAULT"
+        MediaRecorder.AudioSource.MIC -> "MIC"
+        MediaRecorder.AudioSource.CAMCORDER -> "CAMCORDER"
+        MediaRecorder.AudioSource.VOICE_RECOGNITION -> "VOICE_RECOGNITION"
+        MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "VOICE_COMMUNICATION"
+        MediaRecorder.AudioSource.UNPROCESSED -> "UNPROCESSED"
+        else -> "source_$source"
     }
 
     private fun concatPcmLocked(): ByteArray {

@@ -65,7 +65,8 @@ import kotlin.math.roundToInt
 class FloatingBubbleService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val recorder = AudioRecorder()
+    // Lazy : applicationContext n'est fiable qu'après onCreate.
+    private val recorder by lazy { AudioRecorder(applicationContext) }
     private val _state = MutableStateFlow(OverlayState())
     val state: StateFlow<OverlayState> = _state.asStateFlow()
 
@@ -361,7 +362,7 @@ class FloatingBubbleService : Service() {
             null
         }
 
-        val started = recorder.start(scope)
+        val started = recorder.start(scope, settings.micMode)
         if (!started) {
             recorder.pcmCallback = null
             live?.close()

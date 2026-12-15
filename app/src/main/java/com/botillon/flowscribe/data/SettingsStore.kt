@@ -55,6 +55,8 @@ class SettingsStore(private val context: Context) {
             autoCapitalize = p[Keys.AUTO_CAPITALIZE] ?: true,
             autoSpace = p[Keys.AUTO_SPACE] ?: true,
             insertMode = runCatching { InsertMode.valueOf(p[Keys.INSERT_MODE] ?: "AUTO") }.getOrDefault(InsertMode.AUTO),
+            // Nouvelle clé 3.0.1, défaut RAW (voir MicMode). Aucune clé existante renommée.
+            micMode = runCatching { MicMode.valueOf(p[Keys.MIC_MODE] ?: "RAW") }.getOrDefault(MicMode.RAW),
             livePreview = p[Keys.LIVE_PREVIEW] ?: false,
             previewIntervalMs = (p[Keys.PREVIEW_INTERVAL] ?: 4000L).coerceIn(1500L, 6000L),
             apertureFallbackEnabled = p[Keys.APERTURE_FALLBACK] ?: true,
@@ -131,6 +133,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setAutoCapitalize(value: Boolean) = edit { it[Keys.AUTO_CAPITALIZE] = value }
     suspend fun setAutoSpace(value: Boolean) = edit { it[Keys.AUTO_SPACE] = value }
     suspend fun setInsertMode(value: InsertMode) = edit { it[Keys.INSERT_MODE] = value.name }
+    suspend fun setMicMode(value: MicMode) = edit { it[Keys.MIC_MODE] = value.name }
     suspend fun setLivePreview(value: Boolean) = edit { it[Keys.LIVE_PREVIEW] = value }
     suspend fun setPreviewInterval(ms: Long) = edit { it[Keys.PREVIEW_INTERVAL] = ms.coerceIn(1500L, 6000L) }
     suspend fun setMaxDuration(sec: Int) = edit { it[Keys.MAX_DURATION] = sec.coerceIn(30, 600) }
@@ -220,6 +223,7 @@ class SettingsStore(private val context: Context) {
             appendLine("    \"spokenCommands\": ${settings.spokenCommands},")
             appendLine("    \"frenchTypography\": ${settings.frenchTypography},")
             appendLine("    \"insertMode\": \"${settings.insertMode.name}\",")
+            appendLine("    \"micMode\": \"${settings.micMode.name}\",")
             appendLine("    \"streamingMode\": ${settings.streamingMode},")
             appendLine("    \"geminiLiveEnabled\": ${settings.geminiLiveEnabled}")
             appendLine("  },")
@@ -262,6 +266,7 @@ class SettingsStore(private val context: Context) {
         val AUTO_CAPITALIZE = booleanPreferencesKey("auto_capitalize")
         val AUTO_SPACE = booleanPreferencesKey("auto_space")
         val INSERT_MODE = stringPreferencesKey("insert_mode")
+        val MIC_MODE = stringPreferencesKey("mic_mode")
         val LIVE_PREVIEW = booleanPreferencesKey("live_preview")
         val PREVIEW_INTERVAL = longPreferencesKey("preview_interval")
         val MAX_DURATION = intPreferencesKey("max_duration")

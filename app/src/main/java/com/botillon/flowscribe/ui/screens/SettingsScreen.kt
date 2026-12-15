@@ -72,6 +72,7 @@ import com.botillon.flowscribe.data.BubbleAccent
 import com.botillon.flowscribe.data.BubbleGesture
 import com.botillon.flowscribe.data.BubbleIcon
 import com.botillon.flowscribe.data.InsertMode
+import com.botillon.flowscribe.data.MicMode
 import com.botillon.flowscribe.data.Provider
 import com.botillon.flowscribe.data.ThemeMode
 import com.botillon.flowscribe.ui.AppViewModel
@@ -212,6 +213,37 @@ fun SettingsScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Astuce coût : gemini-3.5-flash-lite et whisper-large-v3-turbo offrent le meilleur rapport qualité/prix pour de la dictée courte.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        item {
+            SettingsSection(
+                title = "Micro",
+                subtitle = "Antibruit du téléphone ou capture brute",
+            ) {
+                SettingRow(
+                    icon = Icons.Rounded.Mic,
+                    title = "Mode de capture",
+                    subtitle = "Si ta voix est étouffée en dictée mais propre dans l'enregistreur du téléphone, c'est l'antibruit système : essaie « Brut » ou « Comme l'enregistreur ».",
+                )
+                ChoiceChips(
+                    options = MicMode.entries,
+                    selected = settings.micMode,
+                    label = { it.label },
+                    onSelect = { vm.setMicMode(it) },
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    settings.micMode.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Par défaut depuis la 3.0.1 : « Brut, sans antibruit », aucun traitement, volume possiblement plus faible. Dicte la même phrase dans chaque mode pour comparer, le changement s'applique à la prochaine dictée.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

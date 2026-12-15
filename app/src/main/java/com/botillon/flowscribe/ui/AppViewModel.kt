@@ -15,6 +15,7 @@ import com.botillon.flowscribe.data.BubbleIcon
 import com.botillon.flowscribe.data.DictionaryEntry
 import com.botillon.flowscribe.data.HistoryEntry
 import com.botillon.flowscribe.data.InsertMode
+import com.botillon.flowscribe.data.MicMode
 import com.botillon.flowscribe.data.PromptDefaults
 import com.botillon.flowscribe.data.PromptPreset
 import com.botillon.flowscribe.data.Provider
@@ -281,6 +282,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoCapitalize(value: Boolean) = launchStore { setAutoCapitalize(value) }
     fun setAutoSpace(value: Boolean) = launchStore { setAutoSpace(value) }
     fun setInsertMode(value: InsertMode) = launchStore { setInsertMode(value) }
+    fun setMicMode(value: MicMode) = launchStore { setMicMode(value) }
     fun setLivePreview(value: Boolean) = launchStore { setLivePreview(value) }
     fun setPreviewInterval(ms: Long) = launchStore { setPreviewInterval(ms) }
     fun setMaxDuration(sec: Int) = launchStore { setMaxDuration(sec) }
