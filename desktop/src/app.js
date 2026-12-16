@@ -198,6 +198,7 @@ const dictation = {
   segmentStartAt: 0,
   lastSpeechAt: 0,
   speechSeen: false,
+  noiseFloor: 0.004,
   onText: null, // callback optionnel (zone de test de l'assistant)
 };
 
@@ -239,6 +240,7 @@ async function startDictation(origin, onText = null) {
   dictation.segmentStartAt = Date.now();
   dictation.lastSpeechAt = Date.now();
   dictation.speechSeen = false;
+  dictation.noiseFloor = 0.004;
   dictation.segmentBusy = false;
   dictation.fullText = "";
   dictation.provider = settings.provider;
@@ -269,9 +271,17 @@ async function pollDictation() {
 
   if (!settings.streaming || dictation.phase !== "recording") return;
   const now = Date.now();
-  if (status.level > 0.018) {
+  // Seuil adaptatif : le bruit de fond (ventilateur, pièce) ne doit pas
+  // être pris pour de la parole, sinon le silence n'est jamais détecté
+  // et la fin de phrase n'arrive qu'en stoppant la dictée.
+  const speechThreshold = Math.max(0.012, dictation.noiseFloor * 2.4);
+  if (status.level > speechThreshold) {
     dictation.speechSeen = true;
     dictation.lastSpeechAt = now;
+  } else {
+    // Le plancher de bruit suit lentement les niveaux bas.
+    dictation.noiseFloor =
+      dictation.noiseFloor * 0.92 + Math.min(status.level, speechThreshold) * 0.08;
   }
   const segmentMs = now - dictation.segmentStartAt;
   const silenceMs = now - dictation.lastSpeechAt;
@@ -279,7 +289,9 @@ async function pollDictation() {
     !dictation.segmentBusy &&
     dictation.speechSeen &&
     segmentMs > 900 &&
-    (silenceMs > 750 || segmentMs > 12000);
+    // Silence court, ou envoi forcé toutes les ~6 s même sans pause :
+    // le texte ne doit jamais attendre l'arrêt de la dictée.
+    (silenceMs > 600 || segmentMs > 6000);
   if (shouldFlush) flushSegment();
 }
 
