@@ -4,6 +4,11 @@
 -keepattributes *Annotation*
 -keep class com.botillon.flowscribe.** { *; }
 -keep class kotlinx.serialization.** { *; }
--keep class com.google.crypto.tink.** { *; }
 -dontwarn okhttp3.**
 -dontwarn okio.**
+# Tink (via security-crypto) référence des classes optionnelles absentes
+# de l'APK : R8 doit les ignorer, elles ne sont jamais appelées.
+-dontwarn com.google.api.client.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn org.joda.time.**
+-dontwarn com.google.crypto.tink.**
