@@ -25,7 +25,7 @@ jobs:
             label: apple-silicon
           - target: x86_64-apple-darwin
             label: intel
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
