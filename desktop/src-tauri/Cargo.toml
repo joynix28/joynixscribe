@@ -1,6 +1,6 @@
 [package]
 name = "joynixscribe-desktop"
-version = "3.1.0"
+version = "3.1.1"
 edition = "2021"
 description = "Dictée vocale IA pour Windows et Linux"
 authors = ["Joynix"]

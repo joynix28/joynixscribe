@@ -4,7 +4,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APP_NAME "JoynixScribe"
-!define APP_VERSION "3.1.0"
+!define APP_VERSION "3.1.1"
 !define APP_PUBLISHER "Joynix"
 !define APP_EXE "JoynixScribe.exe"
 !define APP_ID "com.joynix.joynixscribe"

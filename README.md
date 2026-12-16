@@ -6,24 +6,24 @@ n'importe quel logiciel. Open source, sans compte, sans analytics, sans
 serveur intermédiaire : l'audio ne va qu'au fournisseur IA que tu choisis,
 avec ta propre clé.
 
-## Téléchargement — version 3.1.0
+## Téléchargement — version 3.1.1
 
 Tous les fichiers sont dans la
 [dernière release GitHub](https://github.com/joynix28/joynixscribe/releases/latest) :
 
 | Plateforme | Fichier |
 |---|---|
-| Android universel (APK signé) | `JoynixScribe-3.1.0.apk` |
-| Android arm64 (presque tous les téléphones récents) | `JoynixScribe-3.1.0-arm64-v8a.apk` |
-| Android arm 32 bits (vieux téléphones) | `JoynixScribe-3.1.0-armeabi-v7a.apk` |
-| Android x86_64 (émulateurs, rares tablettes Intel/AMD) | `JoynixScribe-3.1.0-x86_64.apk` |
-| Android x86 (vieux émulateurs) | `JoynixScribe-3.1.0-x86.apk` |
-| macOS Apple Silicon (M1/M2/M3/M4) | `JoynixScribe-3.1.0-macos-apple-silicon.dmg` |
-| macOS Intel | `JoynixScribe-3.1.0-macos-intel.dmg` |
-| Windows (installeur, recommandé) | `JoynixScribe-Setup-3.1.0.exe` |
-| Windows (portable, sans installation) | `JoynixScribe-3.1.0-portable.zip` |
-| Linux (AppImage) | `JoynixScribe-3.1.0-x86_64.AppImage` |
-| Linux (Debian/Ubuntu) | `JoynixScribe-3.1.0-amd64.deb` |
+| Android universel (APK signé) | `JoynixScribe-3.1.1.apk` |
+| Android arm64 (presque tous les téléphones récents) | `JoynixScribe-3.1.1-arm64-v8a.apk` |
+| Android arm 32 bits (vieux téléphones) | `JoynixScribe-3.1.1-armeabi-v7a.apk` |
+| Android x86_64 (émulateurs, rares tablettes Intel/AMD) | `JoynixScribe-3.1.1-x86_64.apk` |
+| Android x86 (vieux émulateurs) | `JoynixScribe-3.1.1-x86.apk` |
+| macOS Apple Silicon (M1/M2/M3/M4) | `JoynixScribe-3.1.1-macos-apple-silicon.dmg` |
+| macOS Intel | `JoynixScribe-3.1.1-macos-intel.dmg` |
+| Windows (installeur, recommandé) | `JoynixScribe-Setup-3.1.1.exe` |
+| Windows (portable, sans installation) | `JoynixScribe-3.1.1-portable.zip` |
+| Linux (AppImage) | `JoynixScribe-3.1.1-x86_64.AppImage` |
+| Linux (Debian/Ubuntu) | `JoynixScribe-3.1.1-amd64.deb` |
 
 `SHA256SUMS.txt` dans la release contient les empreintes des fichiers.
 
@@ -31,7 +31,7 @@ Tous les fichiers sont dans la
 
 - Depuis la 3.0.x : mise à jour sur place, clés et réglages conservés.
 - Depuis la 2.x : installation neuve obligatoire (la clé de signature a
-  changé en 3.0.0). Désinstalle l'ancienne version, installe la 3.1.0,
+  changé en 3.0.0). Désinstalle l'ancienne version, installe la 3.1.1,
   ressaisis tes clés API une fois.
 
 ### macOS
@@ -61,10 +61,18 @@ clavier, bulle flottante, zone d'essai.
 
 ### Linux
 
-AppImage : `chmod +x JoynixScribe-3.1.0-x86_64.AppImage` puis lance-la.
-Debian/Ubuntu : `sudo apt install ./JoynixScribe-3.1.0-amd64.deb`.
+AppImage : `chmod +x JoynixScribe-3.1.1-x86_64.AppImage` puis lance-la.
+Debian/Ubuntu : `sudo apt install ./JoynixScribe-3.1.1-amd64.deb`.
 Même assistant de premier lancement que Windows. Détails X11/Wayland dans
 [`desktop/LINUX.md`](./desktop/LINUX.md).
+
+## Nouveautés 3.1.1
+
+- **macOS** : versions Apple Silicon (M1/M2/M3/M4) et Intel.
+- **Android allégé** : APK par architecture (arm64, arm 32 bits, x86_64,
+  x86) + universel, et compression R8 : ~4 Mo au lieu de ~45 Mo.
+- **Desktop** : la fin de phrase arrive sans devoir stopper la dictée
+  (seuil de parole adaptatif au bruit de fond, envoi toutes les ~6 s).
 
 ## Nouveautés 3.1.0
 
