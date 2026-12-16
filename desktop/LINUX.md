@@ -1,70 +1,75 @@
-# JoynixScribe desktop — Linux
+# JoynixScribe sous Linux
 
-Le même code Tauri v2 que Windows (`desktop/src` + `desktop/src-tauri`)
-tourne sous Linux : fenêtre principale, bulle flottante, tray, dictée,
-streaming par segments, historique et réglages sont identiques.
+Même application que sous Windows (Tauri v2), bulle flottante et
+raccourci configurable compris. Ce document couvre les spécificités
+Linux : installation, X11 vs Wayland, micro, dépannage.
 
-## Construire
+## Installer
 
-```bash
-cd desktop
-./build-linux.sh          # AppImage + .deb
-./build-linux.sh deb      # un seul format
-```
+Depuis la release GitHub :
 
-Prérequis Ubuntu 24.04 / Debian 12+ :
+- **AppImage** : `chmod +x JoynixScribe-*.AppImage` puis lancer le
+  fichier. Aucune installation, mais FUSE doit être présent (sinon
+  `./JoynixScribe-*.AppImage --appimage-extract-and-run`).
+- **Debian/Ubuntu** : `sudo apt install ./JoynixScribe-*-amd64.deb`
+  (dépendances déclarées : webkit2gtk 4.1, gtk3, appindicator, ALSA,
+  xkbcommon).
 
-```bash
-sudo apt install build-essential curl wget file libssl-dev \
-  libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
-  librsvg2-dev libasound2-dev libxkbcommon-dev
-# + Rust stable (rustup) et la CLI Tauri v2 :
-cargo install tauri-cli --version "^2" --locked
-```
+Compiler soi-même : voir [README.md](./README.md) et `build-linux.sh`.
 
-Artefacts : `src-tauri/target/release/bundle/appimage/` et `.../deb/`.
-Le `.deb` déclare ses dépendances d'exécution (webkit2gtk 4.1, gtk3,
-appindicator pour le tray, ALSA pour le micro, xkbcommon pour la frappe X11).
+Données : `~/.config/com.joynix.joynixscribe` (réglages, clés,
+historique). Démarrage automatique optionnel via
+`~/.config/autostart/joynixscribe.desktop`.
 
-## Données
-
-`~/.config/com.joynix.joynixscribe/` (ou `$XDG_CONFIG_HOME/...`) :
-`settings.json` (clés API incluses), `history.json`, `bubble-position.json`.
-Même format que Windows ; l'identifier `com.joynix.joynixscribe` est inchangé.
-
-Démarrage automatique : fichier `~/.config/autostart/joynixscribe.desktop`
-créé/supprimé par le réglage « Lancer au démarrage ».
-
-## Limites honnêtes : X11 vs Wayland
+## X11 et Wayland : ce qui change
 
 | Fonction | X11 | Wayland |
 |---|---|---|
-| Bulle flottante | toujours au-dessus, déplaçable (transparence selon le compositeur X11) | affichée et déplaçable ; « toujours au-dessus » dépend du compositeur (GNOME peut l'ignorer, sway/Hyprland/KDE l'honorent en général) |
-| Raccourci global Ctrl+Alt+Espace | oui | souvent **non capté** quand une app Wayland native a le focus (le plugin passe par XWayland) → utiliser la bulle ou le tray |
-| Insertion directe du texte | oui (enigo/X11) | seulement si `wtype` (sway, Hyprland… pas GNOME) ou `ydotool` + démon `ydotoold` sont installés ; sinon **repli presse-papiers** avec message explicite, coller avec Ctrl+V |
-| Presse-papiers | arboard/X11 | arboard via XWayland si présent, sinon `wl-copy`/`xclip`/`xsel` s'ils sont installés |
-| Micro | ALSA via cpal | idem (PipeWire vu via `pipewire-alsa`, installé par défaut sur Ubuntu) |
+| Bulle flottante | Toujours au-dessus, déplaçable | Affichée ; « toujours au-dessus » dépend du compositeur (GNOME peut l'ignorer) |
+| Raccourci global | Capté partout | Souvent **non capté** quand une app Wayland a le focus (limite du protocole) : utiliser la bulle ou le tray |
+| Insertion directe | Frappe synthétique | `wtype` (sway, Hyprland… pas GNOME) ou `ydotool` + démon, sinon copie presse-papiers annoncée |
+| Presse-papiers | Natif | Via XWayland ou `wl-copy` si installé |
 
-La bulle est volontairement **non-focusable** : cliquer dessus ne vole pas le
-focus à l'application où le texte doit être inséré. En contrepartie, son
-panneau se pilote à la souris ; tout reste accessible au clavier dans la
-fenêtre principale (clic droit sur la bulle pour l'ouvrir).
+L'application détecte la session (`WAYLAND_DISPLAY`) et adapte ses
+messages d'aide dans les réglages et l'assistant. Elle ne prétend jamais
+avoir inséré un texte qu'elle a seulement copié.
 
-Pour l'insertion directe sous Wayland :
+### Insertion directe sous Wayland
 
-- **sway / Hyprland / wlroots** : `sudo apt install wtype`
-- **GNOME / KDE** : `sudo apt install ydotool`, puis faire tourner
-  `ydotoold` (accès à `/dev/uinput` requis, voir la doc ydotool).
+- Compositeurs wlroots (sway, Hyprland…) : installer `wtype`
+  (`sudo apt install wtype`).
+- GNOME/KDE et autres : `ydotool` avec son démon `ydotoold` (accès à
+  `/dev/uinput`, souvent groupe `input` + règle udev). Sans lui, le texte
+  est copié : Ctrl+V pour coller.
 
-Sans ces outils, rien n'est perdu : le texte transcrit est copié et
-l'application le dit clairement au lieu de faire semblant d'avoir écrit.
+## Micro
 
-## Streaming
+La capture passe par ALSA (PipeWire est vu via pipewire-alsa, PulseAudio
+via son émulation). En cas de souci :
 
-Le desktop transcrit **par segments rapides** : dès qu'une pause d'environ
-0,7 s est détectée (ou toutes les ~6 s de parole continue), le segment part
-chez le fournisseur choisi et le texte s'affiche — et s'insère si
-« Insertion automatique » est activée. Le vrai streaming temps réel
-(WebSocket Gemini Live) est implémenté côté Android ; le desktop reste en
-segments, ce qui garde un seul moteur robuste pour tous les fournisseurs
-(Gemini, Groq, Cloudflare, Aperture).
+1. Réglages → Micro : vérifier le périphérique choisi et lancer le test
+   (la jauge doit bouger).
+2. `pavucontrol` ou les paramètres son de l'environnement : micro par
+   défaut, niveau d'entrée, application non coupée.
+3. Groupe `audio` : `groups` doit le contenir sur les distributions qui
+   l'exigent ; sinon `sudo usermod -aG audio $USER` puis rouvrir la
+   session.
+4. Le bouton « Ouvrir les réglages micro du système » essaie
+   `gnome-control-center sound`, `pavucontrol`, puis les réglages KDE.
+
+## Dépannage
+
+- **La bulle passe derrière les fenêtres** : compositeur Wayland qui
+  ignore always-on-top (GNOME). Garder la fenêtre principale ouverte ou
+  utiliser le tray ; sous X11 le problème ne se pose pas.
+- **Le raccourci ne fait rien** : conflit avec le système/une autre app
+  (détecté à l'enregistrement dans les réglages), ou session Wayland
+  (voir tableau). Changer de combinaison ou utiliser la bulle.
+- **Texte copié au lieu d'être inséré** : voir « Insertion directe sous
+  Wayland » ci-dessus ; vérifier aussi le mode d'insertion dans les
+  réglages.
+- **AppImage qui ne démarre pas** : FUSE absent →
+  `--appimage-extract-and-run`, ou utiliser le `.deb`.
+- **Tray absent** : installer le support appindicator de l'environnement
+  (GNOME : extension AppIndicator). L'application fonctionne sans tray :
+  bulle, raccourci et fenêtre principale restent disponibles.

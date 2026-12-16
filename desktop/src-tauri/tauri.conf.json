@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "JoynixScribe",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "identifier": "com.joynix.joynixscribe",
   "build": {
     "frontendDist": "../src",
@@ -15,10 +15,10 @@
       {
         "label": "main",
         "title": "JoynixScribe",
-        "width": 980,
-        "height": 720,
-        "minWidth": 860,
-        "minHeight": 600,
+        "width": 880,
+        "height": 680,
+        "minWidth": 720,
+        "minHeight": 560,
         "center": true,
         "resizable": true,
         "decorations": true,
@@ -27,10 +27,10 @@
       },
       {
         "label": "bubble",
-        "title": "JoynixScribe — bulle",
+        "title": "JoynixScribe",
         "url": "bubble.html",
-        "width": 84,
-        "height": 84,
+        "width": 196,
+        "height": 56,
         "resizable": false,
         "decorations": false,
         "transparent": true,
@@ -56,7 +56,7 @@
     "copyright": "© 2026 Joynix",
     "category": "Utility",
     "shortDescription": "Dictée vocale IA",
-    "longDescription": "JoynixScribe transcrit votre voix en texte avec Gemini, Groq, Cloudflare Workers AI ou Aperture, puis l'insère dans n'importe quelle application. Bulle flottante, streaming par segments, aucune capture d'écran.",
+    "longDescription": "JoynixScribe transcrit votre voix en texte avec Gemini, Groq, Cloudflare Workers AI ou Aperture, puis l'insère dans n'importe quelle application. Raccourci global configurable, bulle flottante optionnelle, aucune capture d'écran.",
     "icon": [
       "icons/32x32.png",
       "icons/64x64.png",

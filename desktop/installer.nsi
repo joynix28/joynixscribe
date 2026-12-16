@@ -4,7 +4,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APP_NAME "JoynixScribe"
-!define APP_VERSION "3.0.0"
+!define APP_VERSION "3.1.0"
 !define APP_PUBLISHER "Joynix"
 !define APP_EXE "JoynixScribe.exe"
 !define APP_ID "com.joynix.joynixscribe"
@@ -24,7 +24,7 @@ ShowUninstDetails show
 !define MUI_ICON "src-tauri\icons\icon.ico"
 !define MUI_UNICON "src-tauri\icons\icon.ico"
 !define MUI_WELCOMEPAGE_TITLE "Installer ${APP_NAME}"
-!define MUI_WELCOMEPAGE_TEXT "JoynixScribe transforme votre voix en texte avec Gemini, Groq, Cloudflare ou Aperture, avec bulle flottante et streaming par segments.$\r$\n$\r$\nAucune capture d'écran, aucune télémétrie : seul l'audio part chez le fournisseur que vous choisissez.$\r$\n$\r$\nL'installation se fait pour votre compte Windows, sans droits administrateur."
+!define MUI_WELCOMEPAGE_TEXT "JoynixScribe transforme votre voix en texte avec Gemini, Groq, Cloudflare ou Aperture. Raccourci global configurable, bulle flottante optionnelle, assistant de configuration au premier lancement.$\r$\n$\r$\nAucune capture d'écran, aucune télémétrie : seul l'audio part chez le fournisseur que vous choisissez.$\r$\n$\r$\nL'installation se fait pour votre compte Windows, sans droits administrateur. Au premier lancement, un assistant pas à pas configure le fournisseur, le micro (Windows demandera l'autorisation), le raccourci clavier et la bulle flottante."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Lancer ${APP_NAME}"
 !define MUI_FINISHPAGE_SHOWREADME ""
@@ -47,6 +47,22 @@ LangString DESC_APP ${LANG_FRENCH} "Application JoynixScribe et fichiers nécess
 LangString DESC_DESKTOP ${LANG_FRENCH} "Ajoute un raccourci JoynixScribe sur le Bureau."
 LangString DESC_AUTOSTART ${LANG_FRENCH} "Démarre JoynixScribe automatiquement à l'ouverture de session."
 
+; Le runtime Microsoft Edge WebView2 est requis (préinstallé sur Windows 11
+; et la plupart des Windows 10 à jour). Sans lui, l'application ne peut pas
+; afficher son interface : on prévient AVANT d'installer, avec le lien
+; officiel, plutôt que de laisser un échec silencieux au premier lancement.
+Function .onInit
+  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+  StrCmp $0 "" 0 WebView2Ok
+  ReadRegStr $0 HKCU "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+  StrCmp $0 "" 0 WebView2Ok
+  MessageBox MB_YESNO|MB_ICONEXCLAMATION "Le runtime Microsoft Edge WebView2, nécessaire à JoynixScribe, semble absent de ce PC.$\r$\n$\r$\nOuvrir la page officielle de téléchargement Microsoft ? (Installez le runtime, puis relancez cet installeur. Choisir Non pour installer quand même.)" IDYES OpenWebView2 IDNO WebView2Ok
+  OpenWebView2:
+    ExecShell "open" "https://developer.microsoft.com/microsoft-edge/webview2/"
+    Abort
+  WebView2Ok:
+FunctionEnd
+
 Section "Application JoynixScribe" SEC_APP
   ; Mise a jour sur place : meme dossier d'installation et meme identifier
   ; (com.joynix.joynixscribe), donc reglages, cles API et historique sont
@@ -65,7 +81,7 @@ Section "Application JoynixScribe" SEC_APP
   ; GNU) doit accompagner l'exécutable, sinon l'application ne démarre pas.
   File "/oname=WebView2Loader.dll" "src-tauri\target\x86_64-pc-windows-gnu\release\WebView2Loader.dll"
   File "/oname=LICENSE.txt" "..\LICENSE"
-  File "/oname=README.txt" "..\README.md"
+  File "/oname=README.txt" "README.md"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 

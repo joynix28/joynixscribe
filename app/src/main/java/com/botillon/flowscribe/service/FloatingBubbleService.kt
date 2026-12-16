@@ -24,6 +24,7 @@ import com.botillon.flowscribe.MainActivity
 import com.botillon.flowscribe.Permissions
 import com.botillon.flowscribe.ai.EngineInput
 import com.botillon.flowscribe.ai.GeminiLiveClient
+import com.botillon.flowscribe.ai.Http
 import com.botillon.flowscribe.ai.EngineResult
 import com.botillon.flowscribe.ai.TranscriptionEngine
 import com.botillon.flowscribe.audio.AudioRecorder
@@ -303,6 +304,9 @@ class FloatingBubbleService : Service() {
             showError("Autorise le micro dans JoynixScribe pour dicter.")
             return
         }
+        // Pendant que l'utilisateur parle, on préchauffe les connexions
+        // fournisseurs pour gagner le handshake TLS à l'envoi.
+        Http.warmUpProviders()
         dismissJob?.cancel()
         val appContext = DictationAccessibilityService.instance?.currentAppContext()
         currentAppName = appContext?.first.orEmpty()

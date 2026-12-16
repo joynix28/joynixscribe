@@ -42,8 +42,8 @@ android {
         targetSdk = 35
         // 3.0.0 : même applicationId qu'en 2.4.0, mise à jour sur place
         // (réglages et clés API existants préservés).
-        versionCode = 7
-        versionName = "3.0.1"
+        versionCode = 8
+        versionName = "3.1.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

@@ -1,0 +1,64 @@
+/* Pilule flottante : noire, contour néon violet fin, waveform violette. */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#pill {
+  width: 188px;
+  height: 48px;
+  margin: 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: rgba(5, 5, 8, 0.94);
+  border: 1.5px solid rgba(168, 85, 247, 0.55);
+  color: #f4f4f5;
+  cursor: pointer;
+}
+#pill:hover { border-color: #a855f7; }
+#pill.is-recording {
+  border-color: #a855f7;
+  box-shadow: 0 0 18px rgba(138, 43, 226, 0.55);
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #52525b;
+  flex: none;
+}
+#pill.is-recording .dot {
+  background: #a855f7;
+  box-shadow: 0 0 8px #a855f7;
+  animation: blink 1.2s ease-in-out infinite;
+}
+@keyframes blink { 50% { opacity: 0.45; } }
+.bars {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 26px;
+  flex: 1;
+}
+.bars span {
+  width: 3px;
+  min-height: 3px;
+  border-radius: 2px;
+  background: #a855f7;
+  opacity: 0.8;
+  transition: height 0.08s linear;
+}
+.label {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #d4d4d8;
+  min-width: 42px;
+  text-align: right;
+}

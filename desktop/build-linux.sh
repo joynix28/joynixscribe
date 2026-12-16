@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# JoynixScribe — build Linux (AppImage + .deb) avec Tauri v2.
+# JoynixScribe desktop 3.1 — build Linux (AppImage + .deb), Tauri v2.
+# Voir README.md (architecture, dépannage) et LINUX.md (X11/Wayland).
 #
 # Usage :
 #   ./build-linux.sh            # AppImage + deb
@@ -70,6 +71,9 @@ fi
 
 # ── Build ─────────────────────────────────────────────────────────────────
 # Le frontend est du HTML/CSS/JS statique (desktop/src) : rien à compiler.
+# APPIMAGE_EXTRACT_AND_RUN : linuxdeploy/appimagetool sont eux-mêmes des
+# AppImages ; sans FUSE (conteneur, CI), l'extraction évite l'échec.
+export APPIMAGE_EXTRACT_AND_RUN="${APPIMAGE_EXTRACT_AND_RUN:-1}"
 "${TAURI[@]}" build --bundles "$TARGETS"
 
 echo

@@ -1,100 +1,15 @@
 //! Fournisseurs de transcription : Gemini, Groq, Cloudflare Workers AI et
 //! Aperture (secours sans clé).
+//!
+//! Logique d'API reprise de la 3.0 (elle fonctionnait), réorganisée :
+//! un client HTTP partagé (keep-alive, important en streaming), des erreurs
+//! traduites en messages actionnables, et un filtre anti-hallucination
+//! (sous-titres Amara etc. quand l'audio est silencieux).
 
-use serde::{Deserialize, Serialize};
+use crate::settings::{Settings, DEFAULT_CF_MODEL, DEFAULT_GEMINI_MODEL, DEFAULT_GROQ_MODEL};
+use serde::Serialize;
 use serde_json::Value;
 use std::time::{Duration, Instant};
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Settings {
-    pub provider: String,
-    pub gemini_key: String,
-    pub gemini_model: String,
-    pub groq_key: String,
-    pub groq_model: String,
-    pub cf_key: String,
-    pub cf_model: String,
-    pub language: String,
-    pub prompt: String,
-    pub streaming: bool,
-    pub aperture_fallback: bool,
-    pub auto_type: bool,
-    pub theme: String,
-    pub always_on_top: bool,
-    /// Bulle flottante (fenêtre "bubble") visible. Champ ajouté en 3.0.0 :
-    /// `#[serde(default)]` + valeur par défaut ci-dessous = les réglages
-    /// 2.x existants se relisent sans perte (clés API comprises).
-    pub bubble_enabled: bool,
-    pub autostart: bool,
-    pub close_to_tray: bool,
-    pub hotkey: String,
-    pub daily_limit: u32,
-    pub used_today: u32,
-    pub usage_day: String,
-}
-
-/// Modèle Gemini par défaut (doc AI Studio vérifiée le 2026-12-14) :
-/// `gemini-2.5-flash` est déprécié et routé vers ce modèle lite, rapide
-/// et adapté à la transcription par segments.
-pub const DEFAULT_GEMINI_MODEL: &str = "gemini-3.5-flash-lite";
-
-/// Modèles Gemini proposés dans l'interface (du plus rapide au plus capable ;
-/// la liste affichée vit dans index.html, celle-ci sert de référence).
-#[allow(dead_code)]
-pub const GEMINI_MODELS: [&str; 5] = [
-    "gemini-3.5-flash-lite",
-    "gemini-transcribe-1",
-    "gemini-3.8-flash",
-    "gemini-3.5-flash",
-    "gemini-2.5-flash-lite",
-];
-
-/// Migre un modèle Gemini stocké devenu obsolète. Renvoie `true` si le
-/// réglage a changé (l'appelant peut alors persister la migration).
-/// Ne touche pas aux autres modèles choisis explicitement par l'utilisateur.
-pub fn migrate_gemini_model(settings: &mut Settings) -> bool {
-    match settings.gemini_model.trim() {
-        "" | "gemini-2.5-flash" | "gemini-2.5-pro" => {
-            settings.gemini_model = DEFAULT_GEMINI_MODEL.into();
-            true
-        }
-        _ => false,
-    }
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            provider: "Gemini".into(),
-            gemini_key: String::new(),
-            gemini_model: DEFAULT_GEMINI_MODEL.into(),
-            groq_key: String::new(),
-            groq_model: "whisper-large-v3-turbo".into(),
-            cf_key: String::new(),
-            cf_model: "@cf/openai/whisper-large-v3-turbo".into(),
-            language: "fr".into(),
-            prompt: "Transcris fidèlement la dictée. Corrige la ponctuation et les majuscules, \
-                     ne résume pas, n'ajoute aucun commentaire."
-                .into(),
-            // Segments rapides par défaut pour les nouvelles installations :
-            // le texte apparaît pendant la dictée. Les réglages existants
-            // conservent leur propre valeur.
-            streaming: true,
-            aperture_fallback: true,
-            auto_type: false,
-            theme: "dark".into(),
-            always_on_top: false,
-            bubble_enabled: true,
-            autostart: false,
-            close_to_tray: false,
-            hotkey: "Ctrl+Alt+Space".into(),
-            daily_limit: 0,
-            used_today: 0,
-            usage_day: String::new(),
-        }
-    }
-}
 
 #[derive(Serialize)]
 pub struct Transcription {
@@ -228,22 +143,28 @@ async fn gemini(s: &Settings, wav: &[u8]) -> Result<String, String> {
         other => other,
     };
     let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={}",
-        s.gemini_key.trim()
+        "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     );
     let mut instruction = s.prompt.clone();
     if s.language != "auto" && !s.language.trim().is_empty() {
         instruction.push_str(&format!("\nLangue attendue : {}.", s.language.trim()));
     }
+    // Les modèles gemini-transcribe-* refusent `temperature`.
+    let generation = if model.starts_with("gemini-transcribe") {
+        serde_json::json!({"maxOutputTokens": 2048})
+    } else {
+        serde_json::json!({"temperature": 0.0, "maxOutputTokens": 2048})
+    };
     let body = serde_json::json!({
         "contents": [{"role": "user", "parts": [
             {"inline_data": {"mime_type": "audio/wav", "data": b64}},
             {"text": instruction}
         ]}],
-        "generationConfig": {"temperature": 0.0, "maxOutputTokens": 2048}
+        "generationConfig": generation
     });
     let resp = client()?
         .post(&url)
+        .header("x-goog-api-key", s.gemini_key.trim())
         .json(&body)
         .send()
         .await
@@ -278,7 +199,7 @@ async fn groq(s: &Settings, wav: &[u8]) -> Result<String, String> {
     if s.groq_key.trim().is_empty() {
         return Err("Aucune clé Groq enregistrée.".into());
     }
-    let model = if s.groq_model.trim().is_empty() { "whisper-large-v3-turbo" } else { s.groq_model.trim() };
+    let model = if s.groq_model.trim().is_empty() { DEFAULT_GROQ_MODEL } else { s.groq_model.trim() };
     let part = reqwest::multipart::Part::bytes(wav.to_vec())
         .file_name("audio.wav")
         .mime_str("audio/wav")
@@ -326,7 +247,7 @@ async fn cloudflare(s: &Settings, wav: &[u8]) -> Result<String, String> {
         return Err("Clé Cloudflare incomplète (accountId|token).".into());
     }
     let model = if s.cf_model.trim().is_empty() {
-        "@cf/openai/whisper-large-v3-turbo"
+        DEFAULT_CF_MODEL
     } else {
         s.cf_model.trim()
     };
@@ -458,7 +379,7 @@ pub async fn test_key(settings: &Settings) -> Result<String, String> {
             }
             let resp = c
                 .get("https://generativelanguage.googleapis.com/v1beta/models")
-                .query(&[("key", settings.gemini_key.trim())])
+                .header("x-goog-api-key", settings.gemini_key.trim())
                 .send()
                 .await
                 .map_err(|e| format!("Réseau : {e}"))?;
@@ -470,5 +391,23 @@ pub async fn test_key(settings: &Settings) -> Result<String, String> {
                 Err(api_error(status, &raw))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filtre_anti_hallucination() {
+        assert!(is_garbage(""));
+        assert!(is_garbage("Sous-titres réalisés par la communauté d'Amara.org"));
+        assert!(is_garbage("Merci d'avoir regardé cette vidéo !"));
+        assert!(!is_garbage("Bonjour, ceci est une vraie dictée."));
+    }
+
+    #[test]
+    fn clean_retire_guillemets() {
+        assert_eq!(clean("  \"Bonjour.\" "), "Bonjour.");
     }
 }

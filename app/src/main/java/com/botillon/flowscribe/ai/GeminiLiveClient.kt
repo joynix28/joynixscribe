@@ -347,7 +347,10 @@ class GeminiLiveClient(
 
         // Client dédié : le client HTTP partagé a un callTimeout de 30 s qui
         // tuerait la WebSocket en pleine dictée.
-        private val wsClient: OkHttpClient = OkHttpClient.Builder()
+        // newBuilder() partage le pool de connexions du client HTTP :
+        // la WebSocket réutilise la connexion TLS préchauffée vers Google.
+        private val wsClient: OkHttpClient = Http.client.newBuilder()
+            .callTimeout(0, TimeUnit.MILLISECONDS)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
