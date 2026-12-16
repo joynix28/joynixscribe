@@ -1,0 +1,70 @@
+name: Desktop macOS (Intel + Apple Silicon)
+
+# Construit les deux versions macOS sur des runners Apple :
+# - Apple Silicon (M1/M2/M3/M4...) : aarch64-apple-darwin
+# - Intel : x86_64-apple-darwin
+# Non signées/notarisées (pas de compte Apple Developer) : au premier
+# lancement, clic droit > Ouvrir, ou xattr -dr com.apple.quarantine.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            label: apple-silicon
+          - target: x86_64-apple-darwin
+            label: intel
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Générer l'icône macOS
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@^2 icon src-tauri/icons/icon.png
+
+      - name: Construire l'app et le DMG
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@^2 build --target ${{ matrix.target }} --bundles dmg,app
+
+      - name: Nommer les fichiers
+        run: |
+          VERSION=$(grep -o '"version": "[^"]*"' desktop/src-tauri/tauri.conf.json | head -1 | cut -d'"' -f4)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p dist
+          BUNDLE=desktop/src-tauri/target/${{ matrix.target }}/release/bundle
+          ls -R "$BUNDLE" | head -n 40
+          cp "$BUNDLE"/dmg/*.dmg "dist/JoynixScribe-$VERSION-macos-${{ matrix.label }}.dmg"
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JoynixScribe-macOS-${{ matrix.label }}
+          path: dist/*.dmg
+
+      - name: Publier dans la release du tag
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.dmg --clobber
+          fi

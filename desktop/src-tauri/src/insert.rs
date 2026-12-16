@@ -163,7 +163,7 @@ pub fn insert_text(text: &str, mode: &str) -> Result<InsertResult, String> {
         copy_to_clipboard(text)?;
         return Ok(InsertResult {
             method: "clipboard".into(),
-            message: "Texte copié — colle-le avec Ctrl+V.".into(),
+            message: format!("Texte copié — colle-le avec {}.", paste_shortcut()),
         });
     }
     match type_text(text) {
@@ -177,10 +177,19 @@ pub fn insert_text(text: &str, mode: &str) -> Result<InsertResult, String> {
             Ok(InsertResult {
                 method: "clipboard".into(),
                 message: format!(
-                    "Insertion directe impossible ({reason}) — texte copié, colle-le avec Ctrl+V."
+                    "Insertion directe impossible ({reason}) — texte copié, colle-le avec {}.",
+                    paste_shortcut()
                 ),
             })
         }
+    }
+}
+
+fn paste_shortcut() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Cmd+V"
+    } else {
+        "Ctrl+V"
     }
 }
 

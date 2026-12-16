@@ -26,7 +26,14 @@ fn spawn_opener(target: &str) -> Result<(), String> {
             .spawn()
             .map_err(|e| format!("xdg-open : {e}"))?;
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("open : {e}"))?;
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
         let _ = target;
     }
@@ -66,6 +73,15 @@ pub fn open_mic_settings() -> Result<(), String> {
                 .into(),
         );
     }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    #[allow(unreachable_code)]
     Ok(())
 }
 
@@ -83,6 +99,13 @@ pub fn open_data_folder() -> Result<(), String> {
             .arg(store::data_dir())
             .spawn()
             .map_err(|e| format!("xdg-open : {e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(store::data_dir())
+            .spawn()
+            .map_err(|e| format!("open : {e}"))?;
     }
     Ok(())
 }
@@ -159,7 +182,30 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
         }
         return Ok(());
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME").ok_or("HOME non défini.")?;
+        let dir = std::path::PathBuf::from(home).join("Library/LaunchAgents");
+        let file = dir.join("com.joynix.joynixscribe.plist");
+        if enabled {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(&dir).map_err(|e| format!("Autostart : {e}"))?;
+            let content = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+                 <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+                 <plist version=\"1.0\"><dict>\
+                 <key>Label</key><string>com.joynix.joynixscribe</string>\
+                 <key>ProgramArguments</key><array><string>{}</string></array>\
+                 <key>RunAtLoad</key><true/></dict></plist>\n",
+                exe.display()
+            );
+            std::fs::write(&file, content).map_err(|e| format!("Autostart : {e}"))?;
+        } else {
+            let _ = std::fs::remove_file(&file);
+        }
+        return Ok(());
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
         let _ = enabled;
     }

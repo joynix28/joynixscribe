@@ -60,17 +60,27 @@ jobs:
           JOYNIXSCRIBE_KEY_PASSWORD: ${{ secrets.JOYNIXSCRIBE_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --max-workers=2
 
-      - name: Nommer l'APK d'après la version
+      - name: Nommer les APK par architecture
         run: |
           VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          mkdir -p dist && cp app/build/outputs/apk/release/app-release.apk "dist/JoynixScribe-$VERSION.apk"
-          ls -lh "dist/JoynixScribe-$VERSION.apk"
+          mkdir -p dist
+          OUT=app/build/outputs/apk/release
+          ls -lh "$OUT"
+          # Universel : nom historique, pour ceux qui ne savent pas.
+          cp "$OUT/app-universal-release.apk" "dist/JoynixScribe-$VERSION.apk"
+          for ABI in arm64-v8a armeabi-v7a x86_64 x86; do
+            cp "$OUT/app-$ABI-release.apk" "dist/JoynixScribe-$VERSION-$ABI.apk"
+          done
+          ls -lh dist/
 
-      - name: Vérifier la signature
+      - name: Vérifier les signatures
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
-          "$APKSIGNER" verify --print-certs "dist/JoynixScribe-$VERSION.apk"
+          for APK in dist/JoynixScribe-*.apk; do
+            echo "== $APK"
+            "$APKSIGNER" verify --print-certs "$APK" | head -n 2
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -87,4 +97,4 @@ jobs:
               --title "JoynixScribe $VERSION" \
               --notes "APK Android signé JoynixScribe $VERSION. Voir le README pour les nouveautés de cette version. Mise à jour sur place depuis la 3.0.0 : même clé de signature, réglages et clés API conservés."
           fi
-          gh release upload "$GITHUB_REF_NAME" "dist/JoynixScribe-$VERSION.apk" --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/JoynixScribe-*.apk --clobber

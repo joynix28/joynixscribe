@@ -50,7 +50,9 @@
     "targets": [
       "nsis",
       "appimage",
-      "deb"
+      "deb",
+      "dmg",
+      "app"
     ],
     "publisher": "Joynix",
     "copyright": "© 2026 Joynix",
@@ -64,7 +66,8 @@
       "icons/128x128@2x.png",
       "icons/512x512.png",
       "icons/icon.png",
-      "icons/icon.ico"
+      "icons/icon.ico",
+      "icons/icon.icns"
     ],
     "resources": [],
     "windows": {
@@ -90,6 +93,10 @@
       "appimage": {
         "bundleMediaFramework": false
       }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "entitlements": null
     }
   }
 }

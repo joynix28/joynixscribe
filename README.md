@@ -1,6 +1,6 @@
 # JoynixScribe
 
-**Dictée vocale IA pour Android, Windows et Linux.** Tu parles, le texte
+**Dictée vocale IA pour Android, Windows, Linux et macOS.** Tu parles, le texte
 s'écrit là où tu tapes : SMS, e-mail, Discord, navigateur, notes, code,
 n'importe quel logiciel. Open source, sans compte, sans analytics, sans
 serveur intermédiaire : l'audio ne va qu'au fournisseur IA que tu choisis,
@@ -13,7 +13,13 @@ Tous les fichiers sont dans la
 
 | Plateforme | Fichier |
 |---|---|
-| Android (APK signé) | `JoynixScribe-3.1.0.apk` |
+| Android universel (APK signé) | `JoynixScribe-3.1.0.apk` |
+| Android arm64 (presque tous les téléphones récents) | `JoynixScribe-3.1.0-arm64-v8a.apk` |
+| Android arm 32 bits (vieux téléphones) | `JoynixScribe-3.1.0-armeabi-v7a.apk` |
+| Android x86_64 (émulateurs, rares tablettes Intel/AMD) | `JoynixScribe-3.1.0-x86_64.apk` |
+| Android x86 (vieux émulateurs) | `JoynixScribe-3.1.0-x86.apk` |
+| macOS Apple Silicon (M1/M2/M3/M4) | `JoynixScribe-3.1.0-macos-apple-silicon.dmg` |
+| macOS Intel | `JoynixScribe-3.1.0-macos-intel.dmg` |
 | Windows (installeur, recommandé) | `JoynixScribe-Setup-3.1.0.exe` |
 | Windows (portable, sans installation) | `JoynixScribe-3.1.0-portable.zip` |
 | Linux (AppImage) | `JoynixScribe-3.1.0-x86_64.AppImage` |
@@ -27,6 +33,17 @@ Tous les fichiers sont dans la
 - Depuis la 2.x : installation neuve obligatoire (la clé de signature a
   changé en 3.0.0). Désinstalle l'ancienne version, installe la 3.1.0,
   ressaisis tes clés API une fois.
+
+### macOS
+
+Ouvre le DMG de ton processeur (menu Apple → À propos : « Puce Apple M… »
+= Apple Silicon, « Processeur Intel » = Intel), glisse l'app dans
+Applications. L'app n'est pas notarisée par Apple (pas de compte
+développeur payant) : au premier lancement, **clic droit → Ouvrir**, ou
+dans un terminal : `xattr -dr com.apple.quarantine /Applications/JoynixScribe.app`.
+macOS demandera le micro, et l'autorisation Accessibilité
+(Réglages → Confidentialité et sécurité → Accessibilité) pour taper le
+texte dans les autres apps ; sans elle, le texte est copié (Cmd+V).
 
 ### Windows
 
@@ -81,7 +98,7 @@ Même assistant de premier lancement que Windows. Détails X11/Wayland dans
 - Styles adaptatifs selon l'application, dictionnaire personnel, typographie
   française, compteurs d'usage et plafond quotidien par clé.
 
-## Windows/Linux en bref
+## Windows/Linux/macOS en bref
 
 - Dictée par **segments rapides** sur les silences, insertion au fil de
   l'eau sans doublon, ou mode classique.
